@@ -45,3 +45,7 @@ grant execute on function public.is_equipe() to authenticated;
 alter policy "equipe le e grava leads" on public.leads using ((select public.is_equipe())) with check ((select public.is_equipe()));
 alter policy "equipe le e grava runs" on public.runs using ((select public.is_equipe())) with check ((select public.is_equipe()));
 -- Para liberar alguém: insert into public.equipe (user_id, nome) select id, 'Nome' from auth.users where email = 'email@dominio';
+
+-- Permissões de tabela (o RLS acima decide quais linhas cada um vê).
+grant select, insert, update, delete on public.leads, public.runs to authenticated;
+grant select on public.equipe to authenticated;
