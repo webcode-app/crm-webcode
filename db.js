@@ -106,6 +106,7 @@ function start() {
     const { data } = await sb.auth.getSession();
     if (!data.session) await showLogin();
     addLogout();
+    window.crmSb = sb; // usado por contratos.js (tabelas com colunas e funções do banco)
     window.__resolveDb(adapter);
   })();
 }
