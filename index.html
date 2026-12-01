@@ -89,7 +89,7 @@ pre{background:#0b1630;color:#e8ecf7;border-radius:10px;padding:12px;overflow-x:
 .cmd code{flex:1;background:var(--bg);padding:8px 10px;border-radius:8px;overflow-wrap:anywhere;font-size:14px}
 .sw{display:inline-block;width:18px;height:18px;border-radius:5px;vertical-align:-4px;border:1px solid var(--line);margin-right:4px}
 .note{font-size:13px;color:var(--mute)}
-body.on-biblia .bar,body.on-biblia #status,body.on-biblia #view,body.on-biblia #runs,body.on-biblia #kpis,body.on-biblia header p{display:none}
+body.on-biblia .bar,body.on-biblia #status,body.on-biblia #view,body.on-biblia #runs,body.on-biblia #kpis,body.on-biblia header p,body.on-contratos .bar,body.on-contratos #status,body.on-contratos #view,body.on-contratos #runs,body.on-contratos #kpis,body.on-contratos header p{display:none}
 @media(max-width:600px){.bar{position:static}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:22px}.grid{grid-template-columns:1fr}.col{flex-basis:82vw}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -103,7 +103,7 @@ body.on-biblia .bar,body.on-biblia #status,body.on-biblia #view,body.on-biblia #
   <h1>CRM de leads WebCode</h1>
   <p>Negócios do Google Maps com boas avaliações e sem site. O agente de prospecção cria cada oportunidade aqui com o brief do site pronto para o template.</p>
   <div class="kpis" id="kpis"></div>
-  <nav class="topnav" aria-label="Seções do CRM"><a href="#" data-v="leads" aria-current="page">Leads</a><a href="#biblia" data-v="biblia">Bíblia Comercial</a></nav>
+  <nav class="topnav" aria-label="Seções do CRM"><a href="#" data-v="leads" aria-current="page">Leads</a><a href="#contratos" data-v="contratos">Contratos ativos</a><a href="#biblia" data-v="biblia">Bíblia Comercial</a></nav>
 </header>
 <div class="bar">
   <input id="q" type="search" placeholder="Buscar nome, cidade, telefone" aria-label="Buscar">
@@ -117,13 +117,14 @@ body.on-biblia .bar,body.on-biblia #status,body.on-biblia #view,body.on-biblia #
 <div id="view"></div>
 <section class="runs" id="runs"></section>
 <main id="biblia" hidden aria-label="Bíblia Comercial"></main>
+<main id="contratos" hidden aria-label="Contratos ativos"></main>
 
 <div id="ov"></div>
 <aside id="pane" aria-label="Detalhe do lead" aria-hidden="true">
   <div class="ph"><div style="flex:1"><h2 id="pTitle"></h2><div class="m" id="pMeta"></div></div><button id="pClose" aria-label="Fechar">Fechar</button></div>
   <div class="tabs" role="tablist" id="pTabs"></div>
   <div class="pb" id="pBody"></div>
-  <div class="pf"><button id="pDel">Excluir</button><span class="sp"></span><span class="note" id="pMsg"></span><button class="pri" id="pSave">Salvar</button></div>
+  <div class="pf"><button id="pDel">Excluir</button><button id="pDeal">Fechar negócio</button><span class="sp"></span><span class="note" id="pMsg"></span><button class="pri" id="pSave">Salvar</button></div>
 </aside>
 
 <script>
@@ -222,9 +223,11 @@ function paneRender(){
   const tabs=["Brief do site",...FIELDS.map(f=>f[0])];
   $("#pTabs").innerHTML=tabs.map((t,i)=>`<button role="tab" aria-selected="${i===curTab}" data-t="${i}">${t}</button>`).join("");
   const wa=String(l.whatsapp||"").replace(/\D/g,""),maps=safeUrl(l.mapsUrl),prev=safeUrl(l.previewUrl),ig=String(l.instagram||"").replace(/^@/,"").replace(/[^\w.]/g,"");
-  const links=`<div class="links">${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener">Ficha no Maps</a>`:""}${wa?`<a href="https://wa.me/55${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(l.whatsapp)}</a>`:""}${ig?`<a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>`:""}${prev?`<a href="${esc(prev)}" target="_blank" rel="noopener">Site pronto</a>`:""}${l.phone?`<span class="tag" style="padding:7px 12px">${esc(l.phone)}</span>`:""}</div>`;
+  const links=`<div class="links">${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener">Ficha no Maps</a>`:""}${wa?`<a href="https://api.whatsapp.com/send/?phone=55${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(l.whatsapp)}</a>`:""}${ig?`<a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>`:""}${prev?`<a href="${esc(prev)}" target="_blank" rel="noopener">Site pronto</a>`:""}${l.phone?`<span class="tag" style="padding:7px 12px">${esc(l.phone)}</span>`:""}</div>`;
   $("#pBody").innerHTML=links+(curTab===0?briefHtml(l):formHtml(FIELDS[curTab-1]));
   $("#pDel").style.display=cur?"":"none";
+  $("#pDeal").style.display=cur?"":"none";
+  $("#pDeal").textContent=l.contratoId?"Ver contrato":"Fechar negócio";
   $("#pDel").textContent=delArm?"Confirmar exclusão":"Excluir";
 }
 function openLead(id){
@@ -274,6 +277,7 @@ $("#pTabs").addEventListener("click",e=>{const b=e.target.closest("[data-t]");if
 $("#pBody").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;let v=e.target.value;if(e.target.type==="number")v=v===""?null:+v;draft[k]=v});
 $("#pBody").addEventListener("click",async e=>{const b=e.target.closest("[data-copy]");if(!b)return;const c=draft.config||{};const txt={pitch:draft.brief?.pitch||"",cmd:`npm run novo-cliente -- ${c.template||"solar"} ${c.slug||"slug"}`,ts:configTs(c)}[b.dataset.copy];try{await navigator.clipboard.writeText(txt);b.textContent="Copiado"}catch{b.textContent="Selecione e copie à mão"}setTimeout(()=>{b.textContent=b.dataset.copy==="ts"?"Copiar arquivo":b.dataset.copy==="pitch"?"Copiar mensagem":"Copiar"},1800)});
 $("#pSave").onclick=save;
+$("#pDeal").onclick=()=>{if(!cur)return;const l=structuredClone(cur);closePane();window.dispatchEvent(new CustomEvent("crm:fechar",{detail:l}))};
 $("#pDel").onclick=async()=>{if(!cur||!db)return;if(!delArm){delArm=true;paneRender();return}try{await db.doc("leads/"+cur.id).delete();closePane()}catch(e){$("#pMsg").textContent="Não excluiu ("+(e?.code||"erro")+")."}};
 render();
 // ---- banco ----
@@ -287,5 +291,6 @@ render();
 }
 </script>
 <script src="biblia.js"></script>
+<script src="contratos.js"></script>
 </body>
 </html>
