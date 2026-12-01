@@ -14,6 +14,7 @@ Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Sup
 | `contratos.js` | aba **Contratos ativos** (fechar negócio, pagamentos, renovação, liberar/suspender o painel do cliente) |
 | `supabase/contratos.sql` | tabelas `planos`, `contratos`, `pagamentos`, `contrato_eventos`, view `contratos_resumo` e a sincronização com o painel |
 | `revisoes.js` | aba **Revisões** (fila de pedidos de ajuste dos clientes e créditos) |
+| `supabase/creditos-asaas.sql` | compra de créditos pelo Asaas (`creditos_compras`, `credito_compra_criar`, baixa pelo webhook) |
 | `supabase/revisoes.sql` | espelho dos pedidos/créditos do painel e funções `revisao_mudar`, `creditos_conceder`, `revisoes_sincronizar` |
 | `supabase/biblia-seed.sql` | conteúdo inicial da Bíblia (não sobrescreve blocos já editados) |
 
@@ -25,7 +26,8 @@ Campos entre colchetes se preenchem com o lead escolhido: `[nome] [negócio] [ni
 O cliente pede ajustes no painel do site (**Pedir revisão**); cada pedido usa créditos (normal 1, urgente 2; regras na tabela `creditos_regras` do webcode-sites). A cota mensal vem do contrato ativo e renova todo dia 1; créditos extras não vencem.
 - A verdade fica no Supabase dos sites. Cada mudança lá chega aqui por `revisoes_receber` (pg_net + chave; aqui só o hash em `revisoes_sync_chave`).
 - Daqui, **Salvar** (status/resposta) e **Conceder créditos** chamam `revisoes_acao` de lá pela `sync_config` (a mesma do contrato). O item fica "enviando ao painel…" até a confirmação voltar.
-- Compra de créditos, até existir gateway: o cliente toca em **Comprar créditos** no painel (WhatsApp da WebCode), a equipe confirma o pagamento e concede aqui com o motivo **Compra**.
+- Compra de créditos pelo Asaas (`supabase/creditos-asaas.sql`, depois do `asaas.sql`): o cliente escolhe um pacote no painel (preços em `creditos_pacotes` do webcode-sites), `credito_compra_criar` cria a cobrança com `externalReference` `credito:<id>` e o pagamento confirmado no webhook concede os créditos sozinho. Precisa de contrato com cliente no Asaas (CPF/CNPJ). Liga no webcode-sites com `update creditos_regras set compra_online = true`.
+- Sem Asaas (ou se a cobrança falhar), o cliente compra pelo WhatsApp e a equipe concede aqui com o motivo **Compra**.
 
 ## Acesso
 Só entra quem tem usuário no Supabase **e** está na tabela `equipe`:
