@@ -11,6 +11,8 @@ Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Sup
 | `supabase/schema.sql` | tabelas `leads`, `runs`, `equipe` e regras de acesso |
 | `biblia.js` | aba **Bíblia Comercial** (roteiros de cold call, WhatsApp, e-mail, follow-up, objeções, reunião) |
 | `supabase/biblia.sql` | tabela `biblia` (só a equipe lê e grava) |
+| `contratos.js` | aba **Contratos ativos** (fechar negócio, pagamentos, renovação, liberar/suspender o painel do cliente) |
+| `supabase/contratos.sql` | tabelas `planos`, `contratos`, `pagamentos`, `contrato_eventos`, view `contratos_resumo` e a sincronização com o painel |
 | `supabase/biblia-seed.sql` | conteúdo inicial da Bíblia (não sobrescreve blocos já editados) |
 
 ## Bíblia Comercial (`#biblia`)
@@ -25,3 +27,10 @@ Só entra quem tem usuário no Supabase **e** está na tabela `equipe`:
 
 ## Deploy
 Vercel > Add New > Project > importar `webcode-app/crm-webcode` > Framework "Other" > Deploy. Cada push na `main` publica sozinho.
+
+## Contratos ativos (`#contratos`)
+- **Fechar negócio** no lead (ou **Novo contrato**) cria o contrato pelo plano escolhido (tabela `planos`, preços só no banco), a cobrança do setup e as mensalidades, e move o lead para "Fechado".
+- Cada pagamento é confirmado à mão (com data). Situação calculada: ativo, em atraso (parcela vencida em aberto), suspenso ou encerrado.
+- **Suspender acesso** / **Encerrar** bloqueiam o painel do cliente; o site continua no ar. **Liberar acesso** desfaz.
+- **Renovação**: soma meses e gera as próximas mensalidades. O cliente vê o aviso no painel `aviso_dias` antes do fim.
+- **Sincronização com o painel** (Supabase webcode-sites): a cada mudança no contrato, o banco do CRM chama `contrato_receber` de lá via `pg_net`, com um segredo guardado na tabela `sync_config` (sem acesso pelo navegador; lá fica só o hash). Um `pg_cron` reenvia tudo todo dia às 9h para atualizar atrasos. A coluna "Painel" mostra se a última sincronização deu certo.
