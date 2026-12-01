@@ -13,7 +13,7 @@ const waLink = (num, text) => { let d = digits(num); if (!d) return ""; if (d.le
 const SIT = { ativo: ["Ativo", "ok"], em_atraso: ["Em atraso", "late"], suspenso: ["Suspenso", "susp"], encerrado: ["Encerrado", "off"] };
 const PAINEL = "https://webcode-sites.vercel.app/painel";
 
-let sb = null, rows = [], pays = [], evs = [], planos = [], sync = {}, filtro = "todos", q = "", cur = null, form = null, msg = "", busy = false, loaded = false, err = "";
+let sb = null, rows = [], pays = [], evs = [], planos = [], sync = {}, avisos = [], avSt = null, avMsg = "", filtro = "todos", q = "", cur = null, form = null, msg = "", busy = false, loaded = false, err = "";
 
 const css = document.createElement("style");
 css.textContent = `
@@ -51,6 +51,15 @@ css.textContent = `
 .ct-ev li span{color:var(--mute);font-size:12px;margin-right:6px}
 .ct-warn{background:light-dark(#fff4e0,#3a2a00);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 #ctPane .pb{padding-top:12px}
+.ct-av{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:6px 0 12px}
+.ct-av h3{font-size:16px;margin:0 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ct-av h3 .sp{flex:1}
+.ct-av ul{list-style:none;margin:8px 0 0;padding:0}
+.ct-av li{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.ct-av li .t{flex:1 1 260px}
+.ct-av li a.wa{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border-radius:8px;background:#0a7a4b;color:#fff;font-weight:600;text-decoration:none}
+.ct-pays a.wa{display:inline-flex;align-items:center;padding:4px 10px;border-radius:8px;background:#0a7a4b;color:#fff;font-weight:600;text-decoration:none}
+.ct-av li button{min-height:36px;padding:4px 10px;font-size:14px}
 #ctPane .pf,#pane .pf{padding-right:76px}
 `;
 document.head.appendChild(css);
@@ -65,6 +74,9 @@ async function load() {
     sb.from("planos").select("*").eq("ativo", true).order("ordem"),
     sb.rpc("contratos_sync_status")
   ]);
+  const [av, st] = await Promise.all([sb.rpc("avisos_lista", { p_dias: 30 }), sb.rpc("avisos_status")]);
+  avisos = av.error ? [] : (av.data || []);
+  avSt = st.error ? null : (st.data?.[0] || null);
   loaded = true;
   err = r.error ? (r.error.code === "42P01" ? "As tabelas de contratos ainda não existem no banco (rode supabase/contratos.sql)." : "Erro ao carregar contratos (" + (r.error.code || r.error.message) + ").") : "";
   rows = r.data || []; pays = p.data || []; evs = e.data || []; planos = pl.data || [];
@@ -83,6 +95,7 @@ function shell() {
   <div class="seg" role="group" aria-label="Filtro" id="ctSeg">${[["todos", "Todos"], ["ativo", "Ativos"], ["em_atraso", "Em atraso"], ["renovar", "Renovar em breve"], ["suspenso", "Suspensos"], ["encerrado", "Encerrados"]].map(([k, t]) => `<button data-f="${k}" aria-pressed="${filtro === k}">${t}</button>`).join("")}</div>
   <button class="pri" id="ctNew">Novo contrato</button>
 </div>
+<div id="ctAvisos"></div>
 <div class="status" id="ctStatus" style="padding-inline:0"></div>
 <div id="ctList"></div>`;
 }
@@ -97,6 +110,7 @@ function draw() {
   const recebido = pays.filter(p => p.pago_em && String(p.pago_em).slice(0, 7) === mes).reduce((a, p) => a + Number(p.valor || 0), 0);
   const k = [["Contratos ativos", vivos.filter(c => c.situacao !== "suspenso").length], ["Receita mensal", brl(mrr)], ["Em atraso", `${atras.length} · ${brl(atras.reduce((a, c) => a + Number(c.valor_atrasado || 0), 0))}`, atras.length ? "hot" : ""], ["Renovam em 30 dias", rows.filter(renovaEmBreve).length], ["Recebido no mês", brl(recebido)], ["Suspensos", rows.filter(c => c.situacao === "suspenso").length]];
   $("#ctKpis").innerHTML = k.map(([l, v, c]) => `<div class="ct-kpi ${c || ""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  drawAvisos();
   const ql = q.toLowerCase();
   const list = rows.filter(c => (filtro === "todos" || (filtro === "renovar" ? renovaEmBreve(c) : c.situacao === filtro)) && (!ql || [c.cliente, c.responsavel, c.cliente_slug, c.whatsapp, c.email].join(" ").toLowerCase().includes(ql)));
   $("#ctStatus").textContent = err || (!loaded ? "Carregando contratos…" : rows.length ? `${list.length} de ${rows.length} contratos` : "");
@@ -111,6 +125,39 @@ function draw() {
     return `<tr data-ct="${esc(c.id)}"><td><b>${esc(c.cliente)}</b>${c.responsavel ? `<br><span class="note">${esc(c.responsavel)}</span>` : ""}</td><td>${esc(c.plano || "")}</td><td class="num">${brl(c.mensalidade)}</td><td>${fmt(c.proximo_vencimento)}${c.parcelas_atrasadas ? `<br><span class="note">${c.parcelas_atrasadas} em aberto há ${c.dias_atraso} dias</span>` : ""}</td><td>${fmt(c.fim)}<br><span class="${renovaEmBreve(c) ? "ct-pill soon" : "note"}">${c.dias_restantes >= 0 ? `faltam ${c.dias_restantes} dias` : `venceu há ${-c.dias_restantes} dias`}</span></td><td><span class="ct-pill ${sc}">${esc(sl)}</span></td><td>${painel}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
+
+// ---- avisos automáticos (supabase/avisos.sql) ----
+const AV = { mensalidade_vencendo: "Vence em 3 dias", mensalidade_hoje: "Vence hoje", mensalidade_atrasada: "Atrasada", renovacao: "Renovação" };
+const avTipo = a => (AV[a.tipo] || a.tipo) + (a.tipo === "mensalidade_atrasada" ? " (" + a.marco + ")" : a.tipo === "renovacao" ? " (" + String(a.marco).split(":")[1] + ")" : "");
+const AVST = { pendente: "pendente", enviado: "enviado", erro: "erro", sem_provedor: "e-mail desligado", ignorado: "ignorado" };
+function drawAvisos() {
+  const box = $("#ctAvisos"); if (!box) return;
+  if (!avSt && !avisos.length) { box.innerHTML = ""; return; }
+  const fila = avisos.filter(a => a.canal === "whatsapp" && a.status === "pendente");
+  const mails = avisos.filter(a => a.canal === "email");
+  const erros = mails.filter(a => a.status === "erro").length;
+  const emailInfo = avSt?.email_ativo ? `E-mail automático ligado (${esc(avSt.provedor)}, de ${esc(avSt.remetente)}).` : "E-mail automático desligado: falta a chave do provedor de e-mail.";
+  box.innerHTML = `<div class="ct-av"><h3>Avisos automáticos <span class="ct-pill ${fila.length ? "soon" : "ok"}">${fila.length} no WhatsApp para enviar</span>${erros ? `<span class="ct-pill late">${erros} e-mail com erro</span>` : ""}<span class="sp"></span><button id="ctAvRun">Gerar avisos de hoje</button></h3>
+<p class="note">Todo dia às 9h a rotina cria os avisos de mensalidade (3 dias antes, no dia, e 1, 5 e 10 dias de atraso) e de renovação. ${emailInfo} ${mails.length ? `${mails.filter(a => a.status === "enviado").length} e-mails enviados nos últimos 30 dias.` : ""} ${esc(avMsg)}</p>
+${fila.length ? `<ul>${fila.map(a => `<li><span class="t"><b>${esc(a.cliente)}</b> · ${esc(avTipo(a))}<br><span class="note">${esc(String(a.texto).split("\n").filter(Boolean)[1] || "")}</span></span><a class="wa" href="${esc(a.link)}" target="_blank" rel="noopener" data-avsent="${esc(a.id)}">Enviar no WhatsApp</a><button data-avskip="${esc(a.id)}">Ignorar</button></li>`).join("")}</ul>` : ""}</div>`;
+}
+async function avMark(id, st) {
+  const { error } = await sb.rpc("aviso_marcar", { aid: id, p_status: st });
+  avMsg = error ? "Não marcou: " + (error.message || error.code) : "";
+  await load(); if (form) paneDraw();
+}
+document.addEventListener("click", async e => {
+  const t = e.target;
+  if (t.dataset?.avsent) { setTimeout(() => avMark(t.dataset.avsent, "enviado"), 300); return; }
+  if (t.dataset?.avskip) { avMark(t.dataset.avskip, "ignorado"); return; }
+  if (t.dataset?.avretry) { const { error } = await sb.rpc("aviso_reenviar", { aid: t.dataset.avretry }); msg = error ? "Não reenviou: " + (error.message || error.code) : "E-mail reenviado."; await load(); if (form) paneDraw(); return; }
+  if (t.id === "ctAvRun") {
+    t.disabled = true; avMsg = "Gerando…"; drawAvisos();
+    const { error } = await sb.rpc("avisos_rodar_agora");
+    avMsg = error ? "Não gerou: " + (error.message || error.code) : "Avisos de hoje conferidos.";
+    await load();
+  }
+});
 
 // ---- painel lateral ----
 const pane = document.createElement("aside");
@@ -192,8 +239,9 @@ ${c.cliente_slug ? `<button data-a="sync">Reenviar ao painel</button><a href="${
     const late = !p.pago_em && p.vencimento < today();
     return `<tr class="${p.pago_em ? "paid" : late ? "late" : ""}"><td>${p.tipo === "setup" ? "Setup" : p.tipo === "mensalidade" ? "Mensalidade " + (p.parcela ?? "") : "Avulso"}</td><td>${fmt(p.vencimento)}</td><td>${brl(p.valor)}</td><td>${p.pago_em ? "Pago em " + fmt(p.pago_em) + (p.forma ? " · " + esc(p.forma) : "") : late ? "Atrasado" : "Em aberto"}</td><td style="white-space:nowrap">${p.pago_em ? `<button data-undo="${esc(p.id)}">Desfazer</button>` : `<input type="date" data-dt="${esc(p.id)}" value="${today()}" aria-label="Data do pagamento"> <button class="pri" data-pay="${esc(p.id)}">Confirmar</button>`}</td></tr>`;
   }).join("")}</tbody></table></div>
-<div class="ct-sec"><h3>Renovação</h3><div class="grid">${field("renovar_meses", "Renovar por (meses)", { type: "number" })}${field("renovar_valor", "Nova mensalidade (R$)", { type: "number" })}</div><div class="ct-act" style="margin-top:10px"><button class="pri" data-a="renovar">Confirmar renovação</button>${c.whatsapp ? `<a class="wa" href="${esc(renovar)}" target="_blank" rel="noopener">Propor renovação no WhatsApp</a><a href="${esc(cobrar)}" target="_blank" rel="noopener">Lembrar mensalidade</a>` : ""}</div><p class="note">A renovação soma os meses ao contrato e gera as próximas mensalidades. O cliente é avisado no painel ${esc(c.aviso_dias)} dias antes do fim.</p></div>
+<div class="ct-sec"><h3>Renovação</h3><div class="grid">${field("renovar_meses", "Renovar por (meses)", { type: "number" })}${field("renovar_valor", "Nova mensalidade (R$)", { type: "number" })}</div><div class="ct-act" style="margin-top:10px"><button class="pri" data-a="renovar">Confirmar renovação</button>${c.whatsapp ? `<a class="wa" href="${esc(renovar)}" target="_blank" rel="noopener">Propor renovação no WhatsApp</a><a href="${esc(cobrar)}" target="_blank" rel="noopener">Lembrar mensalidade</a>` : ""}</div><p class="note">A renovação soma os meses ao contrato e gera as próximas mensalidades. O cliente é avisado no painel, por e-mail e na fila do WhatsApp ${esc(c.aviso_dias)} e 7 dias antes do fim.</p></div>
 <div class="ct-sec"><h3>Dados do contrato</h3><div class="grid">${field("cliente", "Nome do cliente", { w: 1 })}${field("responsavel", "Responsável")}${field("whatsapp", "WhatsApp (só números)")}${field("email", "E-mail")}${field("cliente_slug", "Endereço do painel (slug)", { ph: "ex.: meta-sun" })}${field("plano", "Nome do plano")}${field("forma_pagamento", "Forma de pagamento")}${field("dia_vencimento", "Dia do vencimento", { type: "number", help: "Vale para as próximas renovações." })}${field("aviso_dias", "Avisar quantos dias antes da renovação", { type: "number" })}${field("notas", "Observações", { w: 1, t: 1 })}</div></div>
+<div class="ct-sec"><h3>Avisos enviados</h3>${(() => { const l = avisos.filter(a => a.contrato_id === c.id); return l.length ? `<table class="ct-pays"><tbody>${l.map(a => `<tr><td>${new Date(a.criado_em).toLocaleDateString("pt-BR")}</td><td>${esc(avTipo(a))}</td><td>${a.canal === "email" ? "E-mail" : "WhatsApp"}</td><td>${esc(AVST[a.status] || a.status)}${a.erro ? `<br><span class="note">${esc(a.erro)}</span>` : ""}</td><td style="white-space:nowrap">${a.canal === "whatsapp" && a.status === "pendente" ? `<a class="wa" style="min-height:34px" href="${esc(a.link)}" target="_blank" rel="noopener" data-avsent="${esc(a.id)}">Enviar</a>` : a.canal === "email" && (a.status === "erro" || a.status === "sem_provedor") ? `<button data-avretry="${esc(a.id)}">Reenviar</button>` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="note">Nenhum aviso nos últimos 30 dias. ${c.email ? "" : "Sem e-mail cadastrado: os avisos saem só pela fila do WhatsApp."}</p>`; })()}</div>
 <div class="ct-sec"><h3>Histórico</h3><ul class="ct-ev">${evs.filter(e => e.contrato_id === c.id).map(e => `<li><span>${new Date(e.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>${esc(e.tipo)}${e.detalhe ? ": " + esc(e.detalhe) : ""}</li>`).join("") || "<li>Nada ainda.</li>"}</ul></div>`;
 }
 
@@ -282,6 +330,7 @@ route();
   sb.channel("rt-contratos")
     .on("postgres_changes", { event: "*", schema: "public", table: "contratos" }, () => { clearTimeout(t); t = setTimeout(load, 400); })
     .on("postgres_changes", { event: "*", schema: "public", table: "pagamentos" }, () => { clearTimeout(t); t = setTimeout(load, 400); })
+    .on("postgres_changes", { event: "*", schema: "public", table: "avisos" }, () => { clearTimeout(t); t = setTimeout(load, 400); })
     .subscribe();
   setInterval(() => { if (!$("#contratos").hidden) load(); }, 60000); // status de sincronização e datas
 })();
