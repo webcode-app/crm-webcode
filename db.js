@@ -106,6 +106,17 @@ function start() {
     const { data } = await sb.auth.getSession();
     if (!data.session) await showLogin();
     addLogout();
+    // Conta sem linha na tabela "equipe": o RLS devolve lista vazia sem erro. Avisa em vez de mostrar CRM vazio.
+    const { data: membro } = await sb.from("equipe").select("user_id").maybeSingle();
+    if (!membro) {
+      const { data: u } = await sb.auth.getUser();
+      const aviso = document.createElement("div");
+      aviso.id = "crm-login";
+      aviso.innerHTML = `<form><h2>Acesso ainda não liberado</h2><p style="margin:0;font-size:14px;line-height:1.4">A conta <b></b> entrou, mas ainda não faz parte da equipe do CRM. Peça ao Rafael para liberar e depois recarregue a página.</p><button type="button">Sair</button></form>`;
+      aviso.querySelector("b").textContent = u?.user?.email || "";
+      aviso.querySelector("button").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+      document.body.appendChild(aviso);
+    }
     window.__resolveDb(adapter);
   })();
 }
