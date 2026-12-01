@@ -89,6 +89,7 @@ pre{background:#0b1630;color:#e8ecf7;border-radius:10px;padding:12px;overflow-x:
 .cmd code{flex:1;background:var(--bg);padding:8px 10px;border-radius:8px;overflow-wrap:anywhere;font-size:14px}
 .sw{display:inline-block;width:18px;height:18px;border-radius:5px;vertical-align:-4px;border:1px solid var(--line);margin-right:4px}
 .note{font-size:13px;color:var(--mute)}
+body.on-biblia .bar,body.on-biblia #status,body.on-biblia #view,body.on-biblia #runs,body.on-biblia #kpis,body.on-biblia header p{display:none}
 @media(max-width:600px){.bar{position:static}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:22px}.grid{grid-template-columns:1fr}.col{flex-basis:82vw}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -102,6 +103,7 @@ pre{background:#0b1630;color:#e8ecf7;border-radius:10px;padding:12px;overflow-x:
   <h1>CRM de leads WebCode</h1>
   <p>Negócios do Google Maps com boas avaliações e sem site. O agente de prospecção cria cada oportunidade aqui com o brief do site pronto para o template.</p>
   <div class="kpis" id="kpis"></div>
+  <nav class="topnav" aria-label="Seções do CRM"><a href="#" data-v="leads" aria-current="page">Leads</a><a href="#biblia" data-v="biblia">Bíblia Comercial</a></nav>
 </header>
 <div class="bar">
   <input id="q" type="search" placeholder="Buscar nome, cidade, telefone" aria-label="Buscar">
@@ -114,6 +116,7 @@ pre{background:#0b1630;color:#e8ecf7;border-radius:10px;padding:12px;overflow-x:
 <div class="status" id="status">Carregando leads…</div>
 <div id="view"></div>
 <section class="runs" id="runs"></section>
+<main id="biblia" hidden aria-label="Bíblia Comercial"></main>
 
 <div id="ov"></div>
 <aside id="pane" aria-label="Detalhe do lead" aria-hidden="true">
@@ -278,10 +281,11 @@ render();
   const timer=setTimeout(()=>{$("#status").textContent="O banco de dados ainda não respondeu. Os dados podem estar desatualizados."},10000);
   try{db=await window.crmDbReady}catch{db=null}
   if(!db){clearTimeout(timer);$("#status").textContent="Não foi possível conectar ao banco. Confira o config.js.";return}
-  db.collection("leads").onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);leads=s.docs.map(d=>({...d.data(),id:d.id}));fillFilters();render();if(cur){const n=leads.find(x=>x.id===cur.id);if(n&&JSON.stringify(n)!==JSON.stringify(cur)&&JSON.stringify(draft)===JSON.stringify(cur)){cur=n;draft=structuredClone(n);paneRender()}}},e=>{clearTimeout(timer);$("#status").textContent="Erro ao carregar os leads ("+e.code+")."});
+  db.collection("leads").onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);leads=s.docs.map(d=>({...d.data(),id:d.id}));window.dispatchEvent(new CustomEvent("crm:leads",{detail:leads}));fillFilters();render();if(cur){const n=leads.find(x=>x.id===cur.id);if(n&&JSON.stringify(n)!==JSON.stringify(cur)&&JSON.stringify(draft)===JSON.stringify(cur)){cur=n;draft=structuredClone(n);paneRender()}}},e=>{clearTimeout(timer);$("#status").textContent="Erro ao carregar os leads ("+e.code+")."});
   db.collection("runs").onSnapshot(s=>{runs=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{});
 })();
 }
 </script>
+<script src="biblia.js"></script>
 </body>
 </html>
