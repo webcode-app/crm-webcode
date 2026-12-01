@@ -217,8 +217,9 @@ function route() {
   const on = location.hash.startsWith("#biblia");
   document.body.classList.toggle("on-biblia", on);
   $("#biblia").hidden = !on;
-  document.querySelectorAll(".topnav a").forEach(a => a.setAttribute("aria-current", (a.dataset.v === "biblia") === on ? "page" : "false"));
-  document.title = on ? "Bíblia Comercial · CRM WebCode" : "CRM de leads WebCode";
+  const v = on ? "biblia" : location.hash.startsWith("#contratos") ? "contratos" : "leads";
+  document.querySelectorAll(".topnav a").forEach(a => a.setAttribute("aria-current", a.dataset.v === v ? "page" : "false"));
+  if (v !== "contratos") document.title = on ? "Bíblia Comercial · CRM WebCode" : "CRM de leads WebCode";
   if (on && !$("#bbBody")) shell();
   if (on) { const s = location.hash.split("/")[1]; if (s) setTimeout(() => document.getElementById("bb-" + s)?.scrollIntoView(), 50); }
 }
