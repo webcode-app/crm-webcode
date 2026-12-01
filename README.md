@@ -13,11 +13,19 @@ Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Sup
 | `supabase/biblia.sql` | tabela `biblia` (só a equipe lê e grava) |
 | `contratos.js` | aba **Contratos ativos** (fechar negócio, pagamentos, renovação, liberar/suspender o painel do cliente) |
 | `supabase/contratos.sql` | tabelas `planos`, `contratos`, `pagamentos`, `contrato_eventos`, view `contratos_resumo` e a sincronização com o painel |
+| `revisoes.js` | aba **Revisões** (fila de pedidos de ajuste dos clientes e créditos) |
+| `supabase/revisoes.sql` | espelho dos pedidos/créditos do painel e funções `revisao_mudar`, `creditos_conceder`, `revisoes_sincronizar` |
 | `supabase/biblia-seed.sql` | conteúdo inicial da Bíblia (não sobrescreve blocos já editados) |
 
 ## Bíblia Comercial (`#biblia`)
 Cada bloco é uma linha da tabela `biblia` (`data`: `section`, `order`, `title`, `kind` fala/whatsapp/email/objecao/nota, `niche` vazio/solar/arquitetura/personal, `text`, `behind`, `tip`, `updatedBy`, `updatedAt`). As seções ficam em `biblia.js`; os textos (inclusive preços) ficam só no banco, atrás do login.
 Campos entre colchetes se preenchem com o lead escolhido: `[nome] [negócio] [nicho] [cidade] [bairro] [nota] [avaliações] [link] [eu]`. Links de WhatsApp saem em `https://api.whatsapp.com/send/?phone=...&text=...` (nunca wa.me).
+
+## Revisões (`#revisoes`)
+O cliente pede ajustes no painel do site (**Pedir revisão**); cada pedido usa créditos (normal 1, urgente 2; regras na tabela `creditos_regras` do webcode-sites). A cota mensal vem do contrato ativo e renova todo dia 1; créditos extras não vencem.
+- A verdade fica no Supabase dos sites. Cada mudança lá chega aqui por `revisoes_receber` (pg_net + chave; aqui só o hash em `revisoes_sync_chave`).
+- Daqui, **Salvar** (status/resposta) e **Conceder créditos** chamam `revisoes_acao` de lá pela `sync_config` (a mesma do contrato). O item fica "enviando ao painel…" até a confirmação voltar.
+- Compra de créditos, até existir gateway: o cliente toca em **Comprar créditos** no painel (WhatsApp da WebCode), a equipe confirma o pagamento e concede aqui com o motivo **Compra**.
 
 ## Acesso
 Só entra quem tem usuário no Supabase **e** está na tabela `equipe`:
