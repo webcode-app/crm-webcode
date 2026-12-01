@@ -140,7 +140,7 @@ const FIELDS=[
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl=u=>/^https:\/\//.test(String(u||""))?String(u):"";
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);}; // dia local (às 21h de RO o UTC já virou)
 const fmtR=r=>r==null||r===""?"":Number(r).toFixed(1).replace(".",",");
 const fmtD=d=>d?String(d).slice(8,10)+"/"+String(d).slice(5,7):"";
 let db=null,leads=[],runs=[],view="board",sort={k:"createdAt",d:-1},cur=null,curTab=0,draft={},delArm=false;
