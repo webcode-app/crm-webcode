@@ -173,15 +173,17 @@ begin
         texto := 'Oi, ' || nome || '! Tudo bem? Aqui é da WebCode 😊' || E'\n\n'
           || 'Não identificamos o pagamento ' || case when p.tipo = 'setup' then 'da implantação' else 'da mensalidade' end
           || ' de ' || public._brl(p.valor) || ' que venceu em ' || to_char(p.vencimento, 'DD/MM/YYYY')
-          || ' (' || (-d) || case when -d = 1 then ' dia' else ' dias' end || ' atrás).' || E'\n\n'
-          || 'Se já pagou, pode desconsiderar e nos mandar o comprovante. Seu site continua no ar.' || E'\n\n' || contato;
+          || ' (' || (-d) || case when -d = 1 then ' dia' else ' dias' end || ' atrás).'
+          || case when to_jsonb(p)->>'asaas_link' is not null then E'\n\nPague por aqui (Pix, boleto ou cartão): ' || (to_jsonb(p)->>'asaas_link') else '' end
+          || E'\n\nSe já pagou, pode desconsiderar e nos mandar o comprovante. Seu site continua no ar.' || E'\n\n' || contato;
       else
         assunto := case when d = 0 then 'Sua mensalidade vence hoje · ' else 'Sua mensalidade vence em 3 dias · ' end || c.cliente;
         texto := 'Oi, ' || nome || '! Tudo bem? Aqui é da WebCode 😊' || E'\n\n'
           || 'Passando para lembrar ' || case when p.tipo = 'setup' then 'da implantação' else 'da mensalidade do seu site e painel' end
           || ' de ' || public._brl(p.valor) || ', com vencimento ' || case when d = 0 then 'hoje' else 'em ' end
           || case when d = 0 then '' else to_char(p.vencimento, 'DD/MM/YYYY') end || '.'
-          || case when coalesce(c.forma_pagamento, '') <> '' then E'\n\nForma de pagamento combinada: ' || c.forma_pagamento || '.' else '' end
+          || case when to_jsonb(p)->>'asaas_link' is not null then E'\n\nPague por aqui (Pix, boleto ou cartão): ' || (to_jsonb(p)->>'asaas_link')
+                  when coalesce(c.forma_pagamento, '') <> '' then E'\n\nForma de pagamento combinada: ' || c.forma_pagamento || '.' else '' end
           || E'\n\n' || contato;
       end if;
       perform public._aviso_criar(c, p.id, tipo, marco, assunto, texto);

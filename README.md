@@ -34,3 +34,8 @@ Vercel > Add New > Project > importar `webcode-app/crm-webcode` > Framework "Oth
 - **Suspender acesso** / **Encerrar** bloqueiam o painel do cliente; o site continua no ar. **Liberar acesso** desfaz.
 - **Renovação**: soma meses e gera as próximas mensalidades. O cliente vê o aviso no painel `aviso_dias` antes do fim.
 - **Sincronização com o painel** (Supabase webcode-sites): a cada mudança no contrato, o banco do CRM chama `contrato_receber` de lá via `pg_net`, com um segredo guardado na tabela `sync_config` (sem acesso pelo navegador; lá fica só o hash). Um `pg_cron` reenvia tudo todo dia às 9h para atualizar atrasos. A coluna "Painel" mostra se a última sincronização deu certo.
+
+## Cobrança e avisos automáticos
+- `supabase/avisos.sql`: avisos de mensalidade e renovação (e-mail por Brevo/Resend + fila de WhatsApp no CRM), rotina diária no pg_cron.
+- `supabase/asaas.sql` + `api/asaas.js`: cobranças no Asaas (Pix, boleto ou cartão), webhook que confirma o pagamento sozinho e suspensão automática do painel por atraso (o site continua no ar).
+- Ordem para aplicar no banco: `contratos.sql`, `avisos.sql`, `asaas.sql`. Depois, na aba Contratos ativos > Cobrança pelo Asaas, cole a chave da API e configure o webhook no Asaas com a URL e o token mostrados ali.
