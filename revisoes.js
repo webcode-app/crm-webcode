@@ -12,7 +12,7 @@ const MOTIVO = { compra: "Compra (pagou pelo WhatsApp)", cortesia: "Cortesia", a
 const TIPO = { cota: "Cota do mês", expirou: "Sobra expirou", compra: "Compra", cortesia: "Cortesia", ajuste: "Ajuste", pedido: "Pedido", estorno: "Devolvido" };
 const PAINEL = "https://webcode-sites.vercel.app/painel";
 
-let sb = null, pedidos = [], clientes = [], envios = [], filtro = "abertos", fCli = "", q = "", loaded = false, err = "", msg = "", conceder = null, hist = null, rascunho = {};
+let sb = null, pedidos = [], clientes = [], compras = [], envios = [], filtro = "abertos", fCli = "", q = "", loaded = false, err = "", msg = "", conceder = null, hist = null, rascunho = {};
 
 const css = document.createElement("style");
 css.textContent = `
@@ -78,13 +78,14 @@ main.id = "revisoes"; main.hidden = true; main.setAttribute("aria-label", "Pedid
 // ---- dados ----
 async function load() {
   if (!sb) return;
-  const [p, c, e] = await Promise.all([
+  const [p, c, e, cp] = await Promise.all([
     sb.from("revisoes").select("*").order("criado_em", { ascending: false }).limit(500),
     sb.from("creditos_clientes").select("*").order("nome"),
-    sb.rpc("revisoes_envios_status")
+    sb.rpc("revisoes_envios_status"),
+    sb.from("creditos_compras").select("*").order("criado_em", { ascending: false }).limit(200) // existe depois de creditos-asaas.sql
   ]);
   err = p.error?.message || c.error?.message || "";
-  pedidos = p.data || []; clientes = c.data || []; envios = e.data || [];
+  pedidos = p.data || []; clientes = c.data || []; envios = e.data || []; compras = cp.error ? [] : cp.data || [];
   loaded = true; badge();
   const a = document.activeElement;
   if (a && main.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.id !== "rvQ") return; // não redesenha no meio de uma edição
@@ -150,8 +151,16 @@ function cardCliente(c) {
       <input class="w" id="rvObs" placeholder="Observação (ex.: Pix de 01/12, pacote de 5)">
       <button class="pri w" data-a="confirmar">Conceder</button>
     </div>` : ""}
+    ${compraLinhas(c.slug)}
     ${hist === c.slug ? `<ul class="rv-hist">${(c.movs || []).map(m => `<li><span>${fmt(m.criado_em)} · ${m.tipo === "pedido" && m.obs ? esc(m.obs) : esc(TIPO[m.tipo] || m.tipo) + (m.obs && m.tipo !== "cota" ? " · " + esc(m.obs) : "")}${m.autor ? " · " + esc(m.autor) : ""}</span><b>${m.qtd > 0 ? "+" : ""}${esc(m.qtd)}</b></li>`).join("") || "<li><span>Sem movimentações.</span></li>"}</ul>` : ""}
   </div>`;
+}
+
+const COMPRA = { gerando: "gerando cobrança", aguardando: "aguardando pagamento", pago: "pago", erro: "erro", cancelado: "cancelada" };
+function compraLinhas(slug) {
+  const ls = compras.filter(x => x.cliente_slug === slug && (x.status !== "cancelado")).slice(0, 4);
+  if (!ls.length) return "";
+  return `<ul class="rv-hist">${ls.map(x => `<li><span>${fmt(x.criado_em)} · compra de ${esc(x.qtd)} · R$ ${esc(Number(x.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 }))} · <b class="${x.status === "pago" ? "" : "rv-pend"}">${esc(COMPRA[x.status] || x.status)}</b>${x.status === "erro" && x.erro ? " (" + esc(x.erro === "sem_cadastro" ? "contrato sem CPF/CNPJ ou cliente no Asaas" : x.erro) + ")" : ""}</span>${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener" style="white-space:nowrap">cobrança</a>` : ""}</li>`).join("")}</ul>`;
 }
 
 function draw() {
@@ -182,7 +191,7 @@ function draw() {
       <section aria-label="Fila de pedidos">${!loaded ? "<p>Carregando…</p>" : ls.length ? ls.map(cardPedido).join("") : `<div class="empty" style="margin:0">Nenhum pedido ${filtro === "abertos" ? "aberto" : "aqui"}. Os pedidos chegam sozinhos quando o cliente usa <b>Pedir revisão</b> no painel.</div>`}</section>
       <aside class="rv-side" aria-label="Créditos por cliente"><h2>Créditos por cliente</h2>
         ${clientes.length ? clientes.map(cardCliente).join("") : `<p class="m">Nenhum cliente ainda. Clique em Sincronizar.</p>`}
-        <p class="m" style="font-size:13px;color:var(--mute)">Cota mensal só para quem tem contrato ativo. Compra de créditos: o cliente pede pelo WhatsApp, a equipe confirma o pagamento e concede aqui com o motivo "Compra".</p>
+        <p class="m" style="font-size:13px;color:var(--mute)">Cota mensal só para quem tem contrato ativo. Compras pelo painel entram sozinhas quando o Asaas confirma. Compra pelo WhatsApp: confirme o pagamento e conceda aqui com o motivo "Compra".</p>
       </aside>
     </div>`;
   if (focus) document.getElementById(focus)?.focus();
@@ -256,6 +265,7 @@ route();
   sb.channel("rt-revisoes")
     .on("postgres_changes", { event: "*", schema: "public", table: "revisoes" }, again)
     .on("postgres_changes", { event: "*", schema: "public", table: "creditos_clientes" }, again)
+    .on("postgres_changes", { event: "*", schema: "public", table: "creditos_compras" }, again)
     .subscribe();
 })();
 })();
