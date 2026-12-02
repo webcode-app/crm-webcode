@@ -114,24 +114,26 @@ function paneRender(){
   const l=draft;
   $("#pTitle").textContent=l.name||"Novo lead";
   $("#pMeta").textContent=[l.id,l.niche,[l.neighborhood,l.city].filter(Boolean).join(", "),l.createdAt?"coletado "+fmtD(l.createdAt):""].filter(Boolean).join(" · ");
-  const tabs=["Brief do site",...FIELDS.map(f=>f[0]),"Atividade"];
+  const tabs=["Brief do site",...FIELDS.map(f=>f[0]),"Ligação","Atividade"];
   $("#pTools").innerHTML=`<label>Etapa <select id="pStage">${STAGES.map(s=>`<option ${s===(l.stage||"Coletado")?"selected":""}>${esc(s)}</option>`).join("")}</select></label><label>Próximo passo <input id="pNext" value="${esc(l.nextStep||"")}" placeholder="ex.: ligar de novo" style="min-height:34px;padding:4px 8px;font-size:14px;width:170px"></label><input id="pNextD" type="date" value="${esc(l.nextStepDate||"")}" aria-label="Data do próximo passo" style="min-height:34px;padding:4px 8px;font-size:14px">${cur?`<button class="sm" id="pTask">Criar tarefa</button>`:""}`;
   $("#pTabs").innerHTML=tabs.map((t,i)=>`<button role="tab" aria-selected="${i===curTab}" data-t="${i}">${t}</button>`).join("");
   const wa=String(l.whatsapp||"").replace(/\D/g,""),maps=safeUrl(l.mapsUrl),prev=safeUrl(l.previewUrl),ig=String(l.instagram||"").replace(/^@/,"").replace(/[^\w.]/g,"");
   const links=`<div class="links">${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener">Ficha no Maps</a>`:""}${wa?`<a href="${esc(window.crm.waLink(wa))}" target="_blank" rel="noopener">WhatsApp ${esc(l.whatsapp)}</a>`:""}${ig?`<a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>`:""}${prev?`<a href="${esc(prev)}" target="_blank" rel="noopener">Site pronto</a>`:""}${l.phone?`<span class="tag" style="padding:7px 12px">${esc(l.phone)}</span>`:""}</div>`;
-  $("#pBody").innerHTML=links+(curTab===0?briefHtml(l):curTab===tabs.length-1?atividadeHtml(l):formHtml(FIELDS[curTab-1]));
+  const lig=curTab===tabs.length-2;
+  $("#pBody").innerHTML=links+(curTab===0?briefHtml(l):curTab===tabs.length-1?atividadeHtml(l):lig?(cur?`<div id="ligBox"></div>`:`<p class="note">Salve o lead primeiro para anotar e gravar ligações.</p>`):formHtml(FIELDS[curTab-1]));
+  if(lig&&cur)window.crm?.ligacoes?.mount($("#ligBox"),cur);else window.crm?.ligacoes?.sair();
   $("#pDel").style.display=cur?"":"none";
   $("#pDeal").style.display=cur?"":"none";
   $("#pDeal").textContent=l.contratoId?"Ver contrato":"Fechar negócio";
   $("#pDel").textContent=delArm?"Confirmar exclusão":"Excluir";
 }
-function openLead(id){
+function openLead(id,aba){
   const l=leads.find(x=>x.id===id);
   cur=l||null;draft=l?structuredClone(l):{stage:"Coletado",priority:"A",siteStatus:"nenhum",source:"manual"};
-  curTab=l?(l.brief||l.config?0:1):1;delArm=false;$("#pMsg").textContent="";
+  curTab=l?(aba==="ligacao"?FIELDS.length+1:l.brief||l.config?0:1):1;delArm=false;$("#pMsg").textContent="";
   paneRender();$("#pane").classList.add("on");$("#ov").classList.add("on");$("#pane").setAttribute("aria-hidden","false");$("#pClose").focus();
 }
-function closePane(){$("#pane").classList.remove("on");$("#ov").classList.remove("on");$("#pane").setAttribute("aria-hidden","true");cur=null}
+function closePane(){window.crm?.ligacoes?.sair();$("#pane").classList.remove("on");$("#ov").classList.remove("on");$("#pane").setAttribute("aria-hidden","true");cur=null}
 async function save(){
   if(!db){$("#pMsg").textContent="Sem conexão com o banco.";return}
   if(!draft.name){$("#pMsg").textContent="Preencha o nome do negócio.";curTab=1;paneRender();return}
@@ -188,7 +190,14 @@ $("#pBody").addEventListener("click",async e=>{const b=e.target.closest("[data-c
 $("#pSave").onclick=save;
 $("#pDeal").onclick=()=>{if(!cur)return;const l=structuredClone(cur);closePane();window.dispatchEvent(new CustomEvent("crm:fechar",{detail:l}))};
 $("#pDel").onclick=async()=>{if(!cur||!db)return;if(!delArm){delArm=true;paneRender();return}try{await db.doc("leads/"+cur.id).delete();closePane()}catch(e){$("#pMsg").textContent="Não excluiu ("+(e?.code||"erro")+")."}};
-window.crm&&(window.crm.openLead=id=>{if(crm.view!=="funil")location.hash="funil";openLead(id)});
+window.crm&&(window.crm.openLead=(id,aba)=>{if(crm.view!=="funil")location.hash="funil";openLead(id,aba)});
+// Gravação terminada (ligacoes.js): entra no histórico do lead sem redesenhar o painel
+window.crm&&(window.crm.ligacaoNoHistorico=async(id,texto)=>{
+  const l=leads.find(x=>x.id===id);if(!l||!db)return;
+  const ch={historico:[...(l.historico||[]),logEntry("Ligação",texto)],updatedAt:new Date().toISOString()};
+  if(!l.firstContactDate)ch.firstContactDate=today();
+  try{await db.doc("leads/"+id).update(ch);Object.assign(l,ch);if(cur&&cur.id===id){const igual=JSON.stringify(draft)===JSON.stringify(cur);Object.assign(cur,ch);if(igual)Object.assign(draft,ch);else{draft.historico=ch.historico;if(ch.firstContactDate)draft.firstContactDate=ch.firstContactDate}}}catch{}
+});
 window.addEventListener("crm:equipe",()=>{fillFilters();render()});
 render();
 // ---- banco ----

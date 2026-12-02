@@ -23,6 +23,8 @@ Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Sup
 | `revisoes.js` | aba **Revisões** (fila de pedidos de ajuste dos clientes e créditos) |
 | `supabase/creditos-asaas.sql` | compra de créditos pelo Asaas (`creditos_compras`, `credito_compra_criar`, baixa pelo webhook) |
 | `supabase/revisoes.sql` | espelho dos pedidos/créditos do painel e funções `revisao_mudar`, `creditos_conceder`, `revisoes_sincronizar` |
+| `ligacoes.js` | aba **Ligação** no lead: anotações que salvam sozinhas e gravação do microfone |
+| `supabase/ligacoes.sql` | tabelas `ligacao_notas`, `gravacoes` e o bucket privado `ligacoes` (só a equipe) |
 | `supabase/biblia-seed.sql` | conteúdo inicial da Bíblia (não sobrescreve blocos já editados) |
 
 ## Bíblia Comercial (`#biblia`)
@@ -63,3 +65,11 @@ Rode uma vez no SQL Editor do CRM. Só cria tabelas novas; não mexe em leads, c
 - `supabase/avisos.sql`: avisos de mensalidade e renovação (e-mail por Brevo/Resend + fila de WhatsApp no CRM), rotina diária no pg_cron.
 - `supabase/asaas.sql` + `api/asaas.js`: cobranças no Asaas (Pix, boleto ou cartão), webhook que confirma o pagamento sozinho e suspensão automática do painel por atraso (o site continua no ar).
 - Ordem para aplicar no banco: `contratos.sql`, `avisos.sql`, `asaas.sql`. Depois, na aba Contratos ativos > Cobrança pelo Asaas, cole a chave da API e configure o webhook no Asaas com a URL e o token mostrados ali.
+
+## Ligações (`supabase/ligacoes.sql`)
+Rode uma vez no SQL Editor do CRM (pode repetir). Aba **Ligação** no painel do lead:
+- **Anotações**: salvam sozinhas 0,8 s depois de parar de digitar, com data e autor. **Nova anotação** começa outra; as antigas podem ser editadas ou apagadas.
+- **Gravar ligação**: usa o microfone do navegador (celular no viva-voz perto do computador). Iniciar, pausar, parar, cronômetro; a gravação continua se o painel fechar (barra fixa embaixo). Formato: webm/opus no Chrome, Edge e Firefox; m4a no Safari/iPhone; 32 kbps (~14 MB por hora).
+- O áudio sobe em partes de 10 s para `ligacoes/<lead>/<id>/partes/` enquanto grava. Ao parar, vira um arquivo só (`ligacao.webm` ou `.m4a`) e as partes são apagadas. Se a aba fechar no meio, a gravação aparece como "interrompida" e **Recuperar áudio** junta as partes.
+- Bucket privado: ouvir e baixar usam links assinados de 1 h/10 min, só para quem está na `equipe`.
+- Para transcrever: **Baixar** no card e mandar o arquivo para o assistente (Whisper aceita webm e m4a).

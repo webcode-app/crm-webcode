@@ -186,6 +186,40 @@ pre{background:#0b1630;color:#e8ecf7;border-radius:10px;padding:12px;overflow-x:
 .hist li span{color:var(--mute);font-size:12px;display:block}
 .logform{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px;margin-bottom:14px}
 
+/* ---- ligação (anotações e gravação no lead) ---- */
+.lg-sec{margin:0 0 18px}
+.lg-sec h3{font-size:15px;margin:0 0 8px}
+.lg-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.lg-h h3{margin:0}
+.lg-rec{border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;background:var(--sunk)}
+.lg-rec-off{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.lg-rec-off button svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.lg-rec-off .note{flex:1 1 220px}
+.lg-rec-on{display:flex;align-items:center;gap:12px}
+.lg-rec-on>div{flex:1;display:flex;flex-direction:column}
+.lg-relogio{font:700 1.75rem/1 "Red Hat Display",sans-serif;letter-spacing:-.01em}
+.lg-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.lg-aviso{margin:12px 0 0;font-size:13px;color:var(--mute)}
+.lg-msg{margin:8px 0 0}.lg-err{color:var(--acc-ink)}
+.rec-dot{flex:none;width:12px;height:12px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 0 rgba(212,15,88,.5);animation:recp 1.6s ease-out infinite}
+.rec-dot.pausa{background:var(--mute);animation:none}
+@keyframes recp{to{box-shadow:0 0 0 10px rgba(212,15,88,0)}}
+@media(prefers-reduced-motion:reduce){.rec-dot{animation:none}}
+#lgTexto{min-height:140px;line-height:1.5}
+.lg-estado{margin-top:4px;min-height:18px}
+.lg-notas,.lg-gravs{list-style:none;margin:12px 0 0;padding:0}
+.lg-notas li,.lg-gravs li{padding:10px 0;border-top:1px solid var(--line)}
+.lg-notas li.on{background:var(--info-soft);margin-inline:-8px;padding-inline:8px;border-radius:var(--r-s)}
+.lg-notas p{margin:2px 0 0;white-space:pre-wrap;font-size:14.5px}
+.lg-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute)}
+.lg-acts{display:flex;gap:2px}
+.lg-gravs audio{width:100%;margin-top:6px;height:40px}
+.lg-gravs .lg-btns{margin-top:6px}
+#recBar{position:fixed;right:16px;bottom:16px;z-index:30;display:flex;align-items:center;gap:8px;background:var(--side);color:#fff;border-radius:999px;padding:6px 6px 6px 14px;box-shadow:var(--shadow)}
+#recBar .ghost{color:#fff;font-weight:600}#recBar .ghost:hover{background:var(--side-hi)}
+#recBar button:not(.ghost):not(.pri){background:transparent;color:#fff;border-color:rgba(255,255,255,.3)}
+#recBar b{font-size:15px;min-width:3.2em}
+@media(max-width:600px){#recBar{left:8px;right:8px;bottom:8px;border-radius:14px;flex-wrap:wrap}}
+
 /* ---- avisos rápidos ---- */
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;background:var(--side);color:#fff;border-radius:10px;padding:10px 16px;font-size:14px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
@@ -281,5 +315,6 @@ pre{background:#0b1630;color:#e8ecf7;border-radius:10px;padding:12px;overflow-x:
 <script src="biblia.js"></script>
 <script src="contratos.js"></script>
 <script src="revisoes.js"></script>
+<script src="ligacoes.js"></script>
 </body>
 </html>
