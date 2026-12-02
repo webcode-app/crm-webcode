@@ -25,7 +25,7 @@ let me = localStorage.getItem("biblia-me") || "";
 
 const css = document.createElement("style");
 css.textContent = `
-#biblia{padding:0 max(4vw,16px) 48px}
+#biblia{padding-bottom:48px}
 #biblia[hidden]{display:none}
 .bb-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 0;position:sticky;top:0;z-index:5;background:var(--bg)}
 .bb-bar #bbQ{flex:1 1 220px}
@@ -61,9 +61,6 @@ css.textContent = `
 .bb-edit textarea{min-height:160px;color:var(--ink)}
 .bb-edit input,.bb-edit select{color:var(--ink)}
 .bb-msg{font-size:13px;color:var(--mute)}
-.topnav{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
-.topnav a{color:#fff;text-decoration:none;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);font-weight:600;font-size:14px}
-.topnav a[aria-current=page]{background:#fff;color:var(--band)}
 @media(max-width:800px){.bb-wrap{grid-template-columns:1fr}.bb-toc{position:static;flex-direction:row;flex-wrap:wrap;max-height:none}.bb-toc a{border:1px solid var(--line);background:var(--panel)}.bb-toc a span{display:none}.bb-bar{position:static}.bb-edit{grid-template-columns:1fr}}
 `;
 document.head.appendChild(css);
@@ -215,11 +212,7 @@ document.addEventListener("click", e => {
 // ---- navegação entre Leads e Bíblia ----
 function route() {
   const on = location.hash.startsWith("#biblia");
-  document.body.classList.toggle("on-biblia", on);
   $("#biblia").hidden = !on;
-  const v = on ? "biblia" : location.hash.startsWith("#contratos") ? "contratos" : "leads";
-  document.querySelectorAll(".topnav a").forEach(a => a.setAttribute("aria-current", a.dataset.v === v ? "page" : "false"));
-  if (v !== "contratos") document.title = on ? "Bíblia Comercial · CRM WebCode" : "CRM de leads WebCode";
   if (on && !$("#bbBody")) shell();
   if (on) { const s = location.hash.split("/")[1]; if (s) setTimeout(() => document.getElementById("bb-" + s)?.scrollIntoView(), 50); }
 }

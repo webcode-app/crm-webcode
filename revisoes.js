@@ -16,21 +16,15 @@ let sb = null, pedidos = [], clientes = [], compras = [], envios = [], filtro = 
 
 const css = document.createElement("style");
 css.textContent = `
-#revisoes{padding:0 max(4vw,16px) 48px}
+#revisoes{padding-bottom:48px}
 #revisoes[hidden]{display:none}
-body.on-revisoes .bar,body.on-revisoes #status,body.on-revisoes #view,body.on-revisoes #runs,body.on-revisoes #kpis,body.on-revisoes header p{display:none}
-.rv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0 6px}
-.rv-kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.rv-kpi b{display:block;font:700 24px/1.1 "Red Hat Display",sans-serif}
-.rv-kpi span{font-size:13px;color:var(--mute)}
-.rv-kpi.hot b{color:var(--acc)}
-.rv-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;position:sticky;top:0;z-index:5;background:var(--bg)}
+.rv-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0}
 .rv-bar #rvQ{flex:1 1 200px}
 .rv-bar .seg button{min-height:36px;padding:6px 10px;font-size:14px}
 .rv-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
 @media(max-width:980px){.rv-grid{grid-template-columns:1fr}}
 .rv-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
-.rv-card.urg{border-left:4px solid var(--acc)}
+.rv-card.urg{border-color:var(--acc)}
 .rv-card h3{font-size:16px;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .rv-card .m{font-size:13px;color:var(--mute);margin:2px 0 8px}
 .rv-desc{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:10px 12px;margin:6px 0;overflow-wrap:anywhere}
@@ -40,9 +34,9 @@ body.on-revisoes .bar,body.on-revisoes #status,body.on-revisoes #view,body.on-re
 @media(max-width:600px){.rv-act{grid-template-columns:1fr}}
 .rv-act textarea{min-height:40px;resize:vertical;width:100%;box-sizing:border-box}
 .rv-pill{border-radius:999px;padding:1px 9px;font-size:13px;white-space:nowrap;border:1px solid var(--line);display:inline-block;font-weight:500}
-.rv-novo{background:#1d5fd6;border-color:#1d5fd6;color:#fff}
-.rv-and{background:var(--warn);border-color:var(--warn);color:#111}
-.rv-ok{color:var(--ok);border-color:var(--ok)}
+.rv-novo{background:var(--info-soft);border-color:currentColor;color:var(--info)}
+.rv-and{background:var(--warn-soft);border-color:currentColor;color:var(--warn)}
+.rv-ok{color:var(--ok);border-color:currentColor;background:var(--ok-soft)}
 .rv-off{color:var(--mute)}
 .rv-urg{background:var(--acc);border-color:var(--acc);color:#fff}
 .rv-pend{font-size:12px;color:var(--warn)}
@@ -58,22 +52,13 @@ body.on-revisoes .bar,body.on-revisoes #status,body.on-revisoes #view,body.on-re
 .rv-hist{list-style:none;margin:8px 0 0;padding:0;font-size:13px;max-height:240px;overflow:auto}
 .rv-hist li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)}
 .rv-hist li span{color:var(--mute)}
-.rv-warn{background:light-dark(#fff4e0,#3a2a00);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}
+.rv-warn{background:var(--warn-soft);border:1px solid light-dark(#f1d9a6,#5a4300);border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0}
 .rv-msg{font-size:14px;color:var(--ok);min-height:20px}
 `;
 document.head.appendChild(css);
 
-// Aba no topo e área da tela (sem mexer no HTML dos leads)
-const nav = $(".topnav");
-if (nav && !nav.querySelector('[data-v="revisoes"]')) {
-  const a = document.createElement("a");
-  a.href = "#revisoes"; a.dataset.v = "revisoes"; a.textContent = "Revisões";
-  const bib = nav.querySelector('[data-v="biblia"]');
-  nav.insertBefore(a, bib || null);
-}
-const main = document.createElement("main");
-main.id = "revisoes"; main.hidden = true; main.setAttribute("aria-label", "Pedidos de revisão");
-(document.getElementById("biblia") || document.body.lastElementChild).after(main);
+// Área da tela: <main id="revisoes"> no index.html
+const main = $("#revisoes");
 
 // ---- dados ----
 async function load() {
@@ -93,10 +78,7 @@ async function load() {
 }
 
 function badge() {
-  const a = nav?.querySelector('[data-v="revisoes"]');
-  if (!a) return;
-  const n = pedidos.filter(p => p.status === "novo").length;
-  a.textContent = n ? `Revisões (${n})` : "Revisões";
+  window.crm?.count("cRevisoes", pedidos.filter(p => p.status === "novo").length);
 }
 
 async function rpc(fn, args, ok) {
@@ -172,11 +154,11 @@ function draw() {
   const ls = lista();
   const focus = document.activeElement?.id;
   main.innerHTML = `
-    <div class="rv-kpis">
-      <div class="rv-kpi ${pedidos.some(p => p.status === "novo") ? "hot" : ""}"><b>${pedidos.filter(p => p.status === "novo").length}</b><span>novos na fila</span></div>
-      <div class="rv-kpi"><b>${pedidos.filter(p => p.status === "em_andamento").length}</b><span>em andamento</span></div>
-      <div class="rv-kpi ${ab.some(p => p.prioridade === "urgente") ? "hot" : ""}"><b>${ab.filter(p => p.prioridade === "urgente").length}</b><span>urgentes abertos</span></div>
-      <div class="rv-kpi"><b>${pedidos.filter(p => p.status === "entregue" && new Date(p.entregue_em) > d30).length}</b><span>entregues em 30 dias</span></div>
+    <div class="stats">
+      <div class="stat ${pedidos.some(p => p.status === "novo") ? "hot" : ""}"><b>${pedidos.filter(p => p.status === "novo").length}</b><span>novos na fila</span></div>
+      <div class="stat"><b>${pedidos.filter(p => p.status === "em_andamento").length}</b><span>em andamento</span></div>
+      <div class="stat ${ab.some(p => p.prioridade === "urgente") ? "hot" : ""}"><b>${ab.filter(p => p.prioridade === "urgente").length}</b><span>urgentes abertos</span></div>
+      <div class="stat"><b>${pedidos.filter(p => p.status === "entregue" && new Date(p.entregue_em) > d30).length}</b><span>entregues em 30 dias</span></div>
     </div>
     ${err ? `<div class="rv-warn">Erro ao carregar: ${esc(err)}</div>` : ""}
     ${falhas.length ? `<div class="rv-warn">O painel recusou ${falhas.length} envio${falhas.length === 1 ? "" : "s"} recente${falhas.length === 1 ? "" : "s"}: ${esc(falhas[0].resposta || falhas[0].status_code)}</div>` : ""}
@@ -244,11 +226,8 @@ main.addEventListener("click", async e => {
 // ---- navegação ----
 function route() {
   const on = location.hash.startsWith("#revisoes");
-  document.body.classList.toggle("on-revisoes", on);
   main.hidden = !on;
   if (on) {
-    document.querySelectorAll(".topnav a").forEach(a => a.setAttribute("aria-current", a.dataset.v === "revisoes" ? "page" : "false"));
-    document.title = "Revisões · CRM WebCode";
     draw();
   }
 }

@@ -13,37 +13,39 @@ function start() {
   const sb = createClient(cfg.url, cfg.anonKey);
 
   const css = document.createElement("style");
-  css.textContent = `#crm-login{position:fixed;inset:0;background:rgba(15,23,42,.85);display:flex;align-items:center;justify-content:center;z-index:9999;font-family:system-ui,sans-serif}
-#crm-login form{background:#fff;padding:28px;border-radius:12px;width:min(340px,90vw);display:flex;flex-direction:column;gap:10px}
-#crm-login h2{margin:0 0 6px;font-size:18px}#crm-login input{padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px}
-#crm-login button{padding:10px;border:0;border-radius:8px;background:#0f172a;color:#fff;font-size:15px;cursor:pointer}
-#crm-login .msg{color:#b91c1c;font-size:13px;min-height:16px}
-#crm-logout{position:fixed;right:12px;bottom:12px;z-index:50;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:12px;cursor:pointer}`;
+  css.textContent = `#crm-login{position:fixed;inset:0;background:#0b1f4b;display:flex;align-items:center;justify-content:center;z-index:9999;font-family:"Red Hat Text",system-ui,sans-serif;padding:16px}
+#crm-login form{background:#fff;color:#0b1630;padding:28px;border-radius:14px;width:min(360px,100%);display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 48px -24px rgba(0,0,0,.5)}
+#crm-login .lg{display:flex;align-items:center;gap:10px;font:700 20px/1 "Red Hat Display",system-ui,sans-serif;margin-bottom:6px}
+#crm-login .lg i{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#d40f58;color:#fff;font-style:normal;font-size:16px}
+#crm-login h2{margin:0;font:700 18px/1.2 "Red Hat Display",system-ui,sans-serif}
+#crm-login p{margin:0;font-size:14px;line-height:1.45;color:#56627f}
+#crm-login label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#56627f}
+#crm-login input{padding:10px;border:1px solid #cdd3e1;border-radius:8px;font:inherit;font-size:16px;color:#0b1630;background:#fff}
+#crm-login input:focus-visible,#crm-login button:focus-visible{outline:3px solid #d40f58;outline-offset:2px}
+#crm-login button{padding:11px;border:0;border-radius:8px;background:#d40f58;color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+#crm-login button:hover{background:#b80c4b}
+#crm-login .msg{color:#b80c4b;font-size:13px;min-height:18px}`;
   document.head.appendChild(css);
+  const LOGO = `<div class="lg"><i>W</i>WebCode</div>`;
 
   function showLogin() {
     return new Promise(resolve => {
       const box = document.createElement("div");
       box.id = "crm-login";
-      box.innerHTML = `<form><h2>CRM WebCode</h2><input type="email" placeholder="E-mail" required autocomplete="username">
-<input type="password" placeholder="Senha" required autocomplete="current-password"><button>Entrar</button><div class="msg"></div></form>`;
+      box.innerHTML = `<form>${LOGO}<h2>Entrar na gestão</h2><label>E-mail<input type="email" required autocomplete="username"></label>
+<label>Senha<input type="password" required autocomplete="current-password"></label><button>Entrar</button><div class="msg" role="alert"></div></form>`;
       document.body.appendChild(box);
       const [email, pass] = box.querySelectorAll("input");
       const msg = box.querySelector(".msg");
+      email.focus();
       box.querySelector("form").onsubmit = async ev => {
-        ev.preventDefault(); msg.textContent = "Entrando...";
+        ev.preventDefault(); msg.textContent = ""; box.querySelector("button").textContent = "Entrando…";
         const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
-        if (error) { msg.textContent = "E-mail ou senha incorretos."; return; }
+        box.querySelector("button").textContent = "Entrar";
+        if (error) { msg.textContent = "E-mail ou senha incorretos. Confira e tente de novo."; return; }
         box.remove(); resolve();
       };
     });
-  }
-
-  function addLogout() {
-    const b = document.createElement("button");
-    b.id = "crm-logout"; b.textContent = "Sair";
-    b.onclick = async () => { await sb.auth.signOut(); location.reload(); };
-    document.body.appendChild(b);
   }
 
   async function fetchAll(table) {
@@ -105,8 +107,18 @@ function start() {
   (async () => {
     const { data } = await sb.auth.getSession();
     if (!data.session) await showLogin();
-    addLogout();
-    window.crmSb = sb; // usado por contratos.js (tabelas com colunas e funções do banco)
+    // Conta sem linha na tabela "equipe": o RLS devolve listas vazias sem erro. Avisa em vez de mostrar tudo vazio.
+    const { data: membro } = await sb.from("equipe").select("user_id").maybeSingle();
+    if (!membro) {
+      const { data: u } = await sb.auth.getUser();
+      const aviso = document.createElement("div");
+      aviso.id = "crm-login";
+      aviso.innerHTML = `<form>${LOGO}<h2>Acesso ainda não liberado</h2><p>A conta <b></b> entrou, mas ainda não faz parte da equipe. Peça ao Rafael para liberar e depois recarregue a página.</p><button type="button">Sair</button></form>`;
+      aviso.querySelector("b").textContent = u?.user?.email || "";
+      aviso.querySelector("button").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+      document.body.appendChild(aviso);
+    }
+    window.crmSb = sb; // usado por app.js e pelos módulos (tabelas com colunas e funções do banco)
     window.__resolveDb(adapter);
   })();
 }
