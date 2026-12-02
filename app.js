@@ -31,6 +31,7 @@ const VIEWS = {
   biblia: ["Bíblia comercial", "Roteiros, mensagens e respostas às objeções, prontos para copiar."],
   contratos: ["Contratos", "Clientes fechados, mensalidades, renovação e acesso ao painel."],
   revisoes: ["Revisões", "Pedidos de ajuste que os clientes fazem no painel e os créditos de cada um."],
+    paginas: ["Páginas criadas", "Páginas dos leads ativos, acessos e estado do projeto."],
   financeiro: ["Financeiro", "Entradas, saídas e o resultado de cada mês."],
   metas: ["Metas", "Objetivos da equipe com o progresso calculado pelos dados do CRM."]
 };

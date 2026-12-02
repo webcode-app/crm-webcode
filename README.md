@@ -23,6 +23,7 @@ Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Sup
 | `revisoes.js` | aba **Revisões** (fila de pedidos de ajuste dos clientes e créditos) |
 | `supabase/creditos-asaas.sql` | compra de créditos pelo Asaas (`creditos_compras`, `credito_compra_criar`, baixa pelo webhook) |
 | `supabase/revisoes.sql` | espelho dos pedidos/créditos do painel e funções `revisao_mudar`, `creditos_conceder`, `revisoes_sincronizar` |
+| `paginas.js`, `supabase/paginas.sql` | módulo **Páginas criadas**: sites de leads ativos, criação, acessos e status; desativação reversível do site e painel |
 | `ligacoes.js` | aba **Ligação** no lead: anotações que salvam sozinhas e gravação do microfone |
 | `supabase/ligacoes.sql` | tabelas `ligacao_notas`, `gravacoes` e o bucket privado `ligacoes` (só a equipe) |
 | `supabase/biblia-seed.sql` | conteúdo inicial da Bíblia (não sobrescreve blocos já editados) |
@@ -60,6 +61,13 @@ Rode uma vez no SQL Editor do CRM. Só cria tabelas novas; não mexe em leads, c
 - **Financeiro**: as parcelas dos contratos continuam em `pagamentos` (confirmar recebimento chama `confirmar_pagamento`, que avisa o painel). Despesas e receitas avulsas ficam em `lancamentos`; "Repetir todo mês" cria um lançamento por mês com o mesmo `serie`.
 - **Metas**: `abordados` (1ª abordagem do lead no período), `reunioes` (lead entrou em "Reunião marcada" no período, guardado em `etapas` do lead a partir desta versão), `fechados` (contratos com início no período), `receita` (recebido no período) ou `manual`.
 - **Leads**: cada mudança de etapa grava a data em `data.etapas` e uma linha em `data.historico`; a aba Atividade registra ligações e mensagens. O campo `data.resp` guarda quem da equipe cuida do lead.
+- **Responsável pelo próximo passo**: `data.nextStepResp` guarda quem faz a tarefa do funil, separado de `data.resp` (responsável pelo lead). Em Tarefas, **Atribuir sugestões** oferece WebCode para criação/revisão, Pedro para ligações e Rafael para reunião/venda; cada atribuição pode ser editada ou limpa em Tarefas ou na ficha do lead.
+
+## Páginas criadas (`#paginas`)
+- Rode `supabase/paginas.sql` no Supabase do CRM depois de `contratos.sql` e `revisoes.sql`; no banco webcode-sites, rode `supabase/migrations/2026-12-02-paginas-crm.sql`.
+- A sincronização usa as chaves já configuradas em `sync_config` e `crm_sync_config`. Data vem de `clientes.criado_em`, status de `clientes.status`, acessos do total de eventos `eventos.tipo = 'visita'` (não são visitantes únicos).
+- **Remover página e painel** é reversível. O site deixa de abrir e membros perdem acesso de edição; registros, contratos, revisões, contatos, métricas e fotos continuam preservados. Clientes com qualquer contrato são recusados. **Restaurar** devolve o status anterior. Nenhum dado é apagado.
+- MN Arquitetura está cadastrada no webcode-sites; LF Energia Solar ainda não tem registro correspondente em `webcode-sites.public.clientes`, então ela só será listada depois do cadastro e da sincronização. Nenhum dado dos clientes de teste foi alterado.
 
 ## Cobrança e avisos automáticos
 - `supabase/avisos.sql`: avisos de mensalidade e renovação (e-mail por Brevo/Resend + fila de WhatsApp no CRM), rotina diária no pg_cron.
