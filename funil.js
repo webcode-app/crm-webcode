@@ -115,7 +115,8 @@ function paneRender(){
   $("#pTitle").textContent=l.name||"Novo lead";
   $("#pMeta").textContent=[l.id,l.niche,[l.neighborhood,l.city].filter(Boolean).join(", "),l.createdAt?"coletado "+fmtD(l.createdAt):""].filter(Boolean).join(" · ");
   const tabs=["Brief do site",...FIELDS.map(f=>f[0]),"Ligação","Atividade"];
-  $("#pTools").innerHTML=`<label>Etapa <select id="pStage">${STAGES.map(s=>`<option ${s===(l.stage||"Coletado")?"selected":""}>${esc(s)}</option>`).join("")}</select></label><label>Próximo passo <input id="pNext" value="${esc(l.nextStep||"")}" placeholder="ex.: ligar de novo" style="min-height:34px;padding:4px 8px;font-size:14px;width:170px"></label><input id="pNextD" type="date" value="${esc(l.nextStepDate||"")}" aria-label="Data do próximo passo" style="min-height:34px;padding:4px 8px;font-size:14px">${cur?`<button class="sm" id="pTask">Criar tarefa</button>`:""}`;
+  const owners=[...new Set([...(window.crm?.equipe||[]).map(e=>e.nome),l.nextStepResp].filter(Boolean))];
+  $("#pTools").innerHTML=`<label>Etapa <select id="pStage">${STAGES.map(s=>`<option ${s===(l.stage||"Coletado")?"selected":""}>${esc(s)}</option>`).join("")}</select></label><label>Próximo passo <input id="pNext" value="${esc(l.nextStep||"")}" placeholder="ex.: ligar de novo" style="min-height:34px;padding:4px 8px;font-size:14px;width:170px"></label><input id="pNextD" type="date" value="${esc(l.nextStepDate||"")}" aria-label="Data do próximo passo" style="min-height:34px;padding:4px 8px;font-size:14px"><label>Responsável pelo próximo passo <select id="pNextR"><option value="">Sem responsável</option>${owners.map(n=>`<option ${n===l.nextStepResp?"selected":""}>${esc(n)}</option>`).join("")}</select></label>${cur?`<button class="sm" id="pTask">Criar tarefa</button>`:""}`;
   $("#pTabs").innerHTML=tabs.map((t,i)=>`<button role="tab" aria-selected="${i===curTab}" data-t="${i}">${t}</button>`).join("");
   const wa=String(l.whatsapp||"").replace(/\D/g,""),maps=safeUrl(l.mapsUrl),prev=safeUrl(l.previewUrl),ig=window.crm.ig(l.instagram);
   const links=`<div class="links">${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener">Ficha no Maps</a>`:""}${wa?`<a href="${esc(window.crm.waLink(wa))}" target="_blank" rel="noopener">WhatsApp ${esc(l.whatsapp)}</a>`:""}${ig?`<a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>`:""}${prev?`<a href="${esc(prev)}" target="_blank" rel="noopener">Site pronto</a>`:""}${l.phone?`<span class="tag" style="padding:7px 12px">${esc(l.phone)}</span>`:""}</div>`;
@@ -173,10 +174,10 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#pane").classLis
 $("#pTools").addEventListener("change",async e=>{
   if(!cur){if(e.target.id==="pStage")draft.stage=e.target.value;if(e.target.id==="pNextD")draft.nextStepDate=e.target.value;return}
   if(e.target.id==="pStage"){await moveStage(cur.id,e.target.value);return}
-  if(e.target.id==="pNext"||e.target.id==="pNextD"){const ch={nextStep:$("#pNext").value.trim(),nextStepDate:$("#pNextD").value,updatedAt:new Date().toISOString()};try{await db.doc("leads/"+cur.id).update(ch);Object.assign(cur,ch);Object.assign(draft,ch);window.crm?.toast("Próximo passo salvo.")}catch(err){$("#pMsg").textContent="Não salvou ("+(err?.code||"erro")+")."}}
+  if(e.target.id==="pNext"||e.target.id==="pNextD"||e.target.id==="pNextR"){const ch={nextStep:$("#pNext").value.trim(),nextStepDate:$("#pNextD").value,nextStepResp:$("#pNextR").value||null,updatedAt:new Date().toISOString()};if(!cur){Object.assign(draft,ch);return}try{await db.doc("leads/"+cur.id).update(ch);Object.assign(cur,ch);Object.assign(draft,ch);window.crm?.toast("Próximo passo salvo.")}catch(err){$("#pMsg").textContent="Não salvou ("+(err?.code||"erro")+")."}}
 });
 $("#pTools").addEventListener("input",e=>{if(!cur&&e.target.id==="pNext")draft.nextStep=e.target.value});
-$("#pTools").addEventListener("click",e=>{if(e.target.id==="pTask"&&cur){const l=cur;closePane();window.crm?.novaTarefa?.({lead_id:l.id,titulo:(l.nextStep||"Falar com")+" · "+l.name,vence_em:l.nextStepDate||today()})}});
+$("#pTools").addEventListener("click",e=>{if(e.target.id==="pTask"&&cur){const l=cur,nome=l.nextStepResp===undefined||l.nextStepResp===null?window.crm?.sugestaoProximoPasso?.(l.nextStep):l.nextStepResp,responsavel=window.crm?.equipe.find(x=>x.nome===nome)?.user_id||null;closePane();window.crm?.novaTarefa?.({lead_id:l.id,responsavel,titulo:(l.nextStep||"Falar com")+" · "+l.name,vence_em:l.nextStepDate||today()})}});
 $("#pBody").addEventListener("submit",async e=>{
   if(e.target.id!=="logF")return;e.preventDefault();
   const t=$("#logT").value.trim();if(!t||!cur)return;
@@ -191,6 +192,7 @@ $("#pSave").onclick=save;
 $("#pDeal").onclick=()=>{if(!cur)return;const l=structuredClone(cur);closePane();window.dispatchEvent(new CustomEvent("crm:fechar",{detail:l}))};
 $("#pDel").onclick=async()=>{if(!cur||!db)return;if(!delArm){delArm=true;paneRender();return}try{await db.doc("leads/"+cur.id).delete();closePane()}catch(e){$("#pMsg").textContent="Não excluiu ("+(e?.code||"erro")+")."}};
 window.crm&&(window.crm.openLead=(id,aba)=>{if(crm.view!=="funil")location.hash="funil";openLead(id,aba)});
+window.crm&&(window.crm.atualizarLead=async(id,ch)=>{if(!db)throw new Error("sem conexão");await db.doc("leads/"+id).update({...ch,updatedAt:new Date().toISOString()});});
 // Gravação terminada (ligacoes.js): entra no histórico do lead sem redesenhar o painel
 window.crm&&(window.crm.ligacaoNoHistorico=async(id,texto)=>{
   const l=leads.find(x=>x.id===id);if(!l||!db)return;

@@ -27,6 +27,8 @@ css.textContent = `
 .tk .when{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--mute)}
 .tk .when.late{color:var(--acc-ink);font-weight:600}
 .tk.funil .ico{width:20px;height:20px;border-radius:5px;border:1.5px dashed var(--mute);margin-top:2px}
+.tk-step-owner{display:inline-flex;align-items:center;gap:4px;color:var(--mute)}
+.tk-step-owner select{min-height:28px;padding:2px 24px 2px 6px;font-size:13px;border-radius:6px}
 .tk-edit{grid-column:2/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
 .tk-edit .w{grid-column:1/-1}
 .tk-edit label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
@@ -57,15 +59,32 @@ function itens() {
 
 function passosFunil() {
   const nome = crm.me?.nome, lim = addDays(today(), 7);
-  return crm.leads.filter(l => l.nextStepDate && l.nextStepDate <= lim && !["Fechado", "Perdido", "Sem resposta"].includes(l.stage) && l.priority !== "Descartar" && !(quem === "eu" && l.resp && l.resp !== nome))
+  const owner = l => l.nextStepResp === undefined || l.nextStepResp === null ? l.resp : l.nextStepResp;
+  return crm.leads.filter(l => l.nextStepDate && l.nextStepDate <= lim && !["Fechado", "Perdido", "Sem resposta"].includes(l.stage) && l.priority !== "Descartar" && !(quem === "eu" && owner(l) && owner(l) !== nome))
     .sort((a, b) => String(a.nextStepDate).localeCompare(String(b.nextStepDate)) || (a.priority || "Z").localeCompare(b.priority || "Z"));
+}
+
+function sugestaoPasso(titulo = "") {
+  const s = titulo.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const alvo = /webcode|gerar (o )?site|revisar (foto|site|pagina)|pagina/.test(s) ? "WebCode"
+    : /ligar|ligacao|telefon|cold.?call/.test(s) ? "Pedro"
+    : /reuniao|venda|proposta|fechar negocio/.test(s) ? "Rafael" : "";
+  return crm.equipe.find(e => e.nome?.toLocaleLowerCase("pt-BR") === alvo.toLocaleLowerCase("pt-BR"))?.nome || "";
+}
+crm.sugestaoProximoPasso = sugestaoPasso;
+
+function nomeRespDoPasso(l) { return l.nextStepResp === undefined || l.nextStepResp === null ? sugestaoPasso(l.nextStep) : l.nextStepResp; }
+function passoRespOpts(l) {
+  const nome = nomeRespDoPasso(l), lista = [...crm.equipe];
+  if (nome && !lista.some(e => e.nome === nome)) lista.push({ nome, user_id: nome });
+  return `<option value="">Sem responsável</option>` + lista.map(e => `<option value="${esc(e.nome)}" ${e.nome === nome ? "selected" : ""}>${esc(e.nome)}${!l.nextStepResp && e.nome === nome ? " (sugestão)" : ""}</option>`).join("");
 }
 
 function linha(it) {
   const t = today();
   if (it.k === "l") {
     const l = it.x;
-    return `<div class="tk funil"><span class="ico" aria-hidden="true"></span><div><button class="t" data-lead="${esc(l.id)}">${esc(l.nextStep || "Próximo passo")} · ${esc(l.name)}</button><div class="m"><span>Próximo passo do funil</span><span>${esc(l.stage || "")}</span>${l.resp ? `<span>${esc(crm.primeiro(l.resp))}</span>` : ""}</div></div><span class="when ${l.nextStepDate < t ? "late" : ""}">${esc(quando(l.nextStepDate))}</span></div>`;
+    return `<div class="tk funil"><span class="ico" aria-hidden="true"></span><div><button class="t" data-lead="${esc(l.id)}">${esc(l.nextStep || "Próximo passo")} · ${esc(l.name)}</button><div class="m"><span>Próximo passo do funil</span><span>${esc(l.stage || "")}</span>${l.resp ? `<span>Lead: ${esc(crm.primeiro(l.resp))}</span>` : ""}<label class="tk-step-owner">Tarefa: <select data-step-owner="${esc(l.id)}" aria-label="Responsável pelo próximo passo de ${esc(l.name)}">${passoRespOpts(l)}</select></label></div></div><span class="when ${l.nextStepDate < t ? "late" : ""}">${esc(quando(l.nextStepDate))}</span></div>`;
   }
   const x = it.x, done = !!x.feito_em, lead = x.lead_id && crm.leads.find(l => l.id === x.lead_id);
   return `<div class="tk ${done ? "done" : ""}" data-tk="${esc(x.id)}">
@@ -104,6 +123,7 @@ function draw() {
   ${p.lead_id ? `<p class="note">Ligada ao lead <b>${esc(crm.leads.find(l => l.id === p.lead_id)?.name || p.lead_id)}</b>. <button class="ghost sm" id="tkNoLead">Desligar</button></p>` : ""}
   <div class="bar">
     <div class="seg" role="group" aria-label="De quem"><button data-q="eu" aria-pressed="${quem === "eu"}">Minhas</button><button data-q="todos" aria-pressed="${quem === "todos"}">Toda a equipe</button></div>
+    <button class="ghost sm" id="tkSugerirResp" title="Criação/revisão: WebCode; ligações: Pedro; reunião/venda: Rafael">Atribuir sugestões</button>
     <label class="note"><input type="checkbox" id="tkFunil" ${verFunil ? "checked" : ""} style="min-height:0;accent-color:var(--acc)"> Próximos passos do funil</label>
     <label class="note"><input type="checkbox" id="tkFeitas" ${verFeitas ? "checked" : ""} style="min-height:0;accent-color:var(--acc)"> Mostrar concluídas</label>
   </div>
@@ -160,6 +180,17 @@ root.addEventListener("submit", async e => {
   }
 });
 root.addEventListener("change", async e => {
+  const leadOwner = e.target.closest("[data-step-owner]");
+  if (leadOwner) {
+    const lead = crm.leads.find(l => l.id === leadOwner.dataset.stepOwner);
+    if (!lead || !crm.atualizarLead) return;
+    const anterior = lead.nextStepResp === undefined || lead.nextStepResp === null ? nomeRespDoPasso(lead) : lead.nextStepResp;
+    leadOwner.disabled = true;
+    try { await crm.atualizarLead(lead.id, { nextStepResp: leadOwner.value }); crm.toast("Responsável do próximo passo salvo."); }
+    catch (error) { leadOwner.value = anterior; crm.toast("Não salvou o responsável (" + (error?.code || "erro") + ")."); }
+    finally { leadOwner.disabled = false; }
+    return;
+  }
   if (e.target.id === "tkFunil") { verFunil = e.target.checked; draw(); return; }
   if (e.target.id === "tkFeitas") { verFeitas = e.target.checked; draw(); return; }
   if (e.target.matches("[data-done]")) {
@@ -170,6 +201,18 @@ root.addEventListener("change", async e => {
 });
 root.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "tkSugerirResp") {
+    const candidatos = crm.leads.filter(l => (l.nextStepResp === undefined || l.nextStepResp === null) && l.nextStep && !["Fechado", "Perdido", "Sem resposta"].includes(l.stage) && l.priority !== "Descartar")
+      .map(l => ({ l, nome: sugestaoPasso(l.nextStep) })).filter(x => x.nome && crm.equipe.some(m => m.nome === x.nome));
+    if (!candidatos.length) { crm.toast("Não há sugestões pendentes com responsável cadastrado."); return; }
+    if (!window.confirm("Atribuir " + candidatos.length + " próximos passos? Criação/revisão vai para WebCode, ligações para Pedro e reunião/venda para Rafael. Cada atribuição continuará editável.")) return;
+    b.disabled = true;
+    const results = await Promise.allSettled(candidatos.map(x => crm.atualizarLead(x.l.id, { nextStepResp: x.nome })));
+    const failed = results.filter(x => x.status === "rejected").length;
+    crm.toast(failed ? (candidatos.length - failed) + " atribuídos; " + failed + " falharam." : candidatos.length + " responsáveis atribuídos.");
+    b.disabled = false;
+    return;
+  }
   if (b.dataset.q) { quem = b.dataset.q; draw(); return; }
   if (b.id === "tkMaisFunil") { verTodosFunil = !verTodosFunil; draw(); return; }
   if (b.id === "tkNoLead") { prefill = { ...prefill, lead_id: null }; draw(); return; }
