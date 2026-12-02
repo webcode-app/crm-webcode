@@ -13,7 +13,7 @@ const waLink = (num, text) => { let d = digits(num); if (!d) return ""; if (d.le
 const SIT = { ativo: ["Ativo", "ok"], em_atraso: ["Em atraso", "late"], suspenso: ["Suspenso", "susp"], encerrado: ["Encerrado", "off"] };
 const PAINEL = "https://webcode-sites.vercel.app/painel";
 
-let sb = null, rows = [], pays = [], evs = [], planos = [], sync = {}, filtro = "todos", q = "", cur = null, form = null, msg = "", busy = false, loaded = false, err = "";
+let sb = null, rows = [], pays = [], evs = [], planos = [], sync = {}, avisos = [], avSt = null, avMsg = "", asa = null, asaMsg = "", asaOpen = false, extra = {}, filtro = "todos", q = "", cur = null, form = null, msg = "", busy = false, loaded = false, err = "";
 
 const css = document.createElement("style");
 css.textContent = `
@@ -47,6 +47,15 @@ css.textContent = `
 .ct-ev li span{color:var(--mute);font-size:12px;margin-right:6px}
 .ct-warn{background:var(--warn-soft);border:1px solid light-dark(#f1d9a6,#5a4300);border-radius:8px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 #ctPane .pb{padding-top:12px}
+.ct-av{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:6px 0 12px}
+.ct-av h3{font-size:16px;margin:0 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ct-av h3 .sp{flex:1}
+.ct-av ul{list-style:none;margin:8px 0 0;padding:0}
+.ct-av li{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.ct-av li .t{flex:1 1 260px}
+.ct-av li a.wa{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border-radius:8px;background:#0a7a4b;color:#fff;font-weight:600;text-decoration:none}
+.ct-pays a.wa{display:inline-flex;align-items:center;padding:4px 10px;border-radius:8px;background:#0a7a4b;color:#fff;font-weight:600;text-decoration:none}
+.ct-av li button{min-height:36px;padding:4px 10px;font-size:14px}
 `;
 document.head.appendChild(css);
 
@@ -60,9 +69,15 @@ async function load() {
     sb.from("planos").select("*").eq("ativo", true).order("ordem"),
     sb.rpc("contratos_sync_status")
   ]);
+  const [av, st, ai, cx] = await Promise.all([sb.rpc("avisos_lista", { p_dias: 30 }), sb.rpc("avisos_status"), sb.rpc("asaas_info"),
+    sb.from("contratos").select("id,cpf_cnpj,asaas_customer_id,suspenso_auto")]);
+  asa = ai.error ? null : (ai.data?.[0] || null);
+  extra = Object.fromEntries((cx.error ? [] : cx.data || []).map(x => [x.id, x]));
+  avisos = av.error ? [] : (av.data || []);
+  avSt = st.error ? null : (st.data?.[0] || null);
   loaded = true;
   err = r.error ? (r.error.code === "42P01" ? "As tabelas de contratos ainda não existem no banco (rode supabase/contratos.sql)." : "Erro ao carregar contratos (" + (r.error.code || r.error.message) + ").") : "";
-  rows = r.data || []; pays = p.data || []; evs = e.data || []; planos = pl.data || [];
+  rows = (r.data || []).map(c => ({ ...c, ...(extra[c.id] || {}) })); pays = p.data || []; evs = e.data || []; planos = pl.data || [];
   sync = Object.fromEntries((s.data || []).map(x => [x.contrato_id, x]));
   if (cur) cur = rows.find(x => x.id === cur.id) || null;
   draw();
@@ -78,6 +93,7 @@ function shell() {
   <div class="seg" role="group" aria-label="Filtro" id="ctSeg">${[["todos", "Todos"], ["ativo", "Ativos"], ["em_atraso", "Em atraso"], ["renovar", "Renovar em breve"], ["suspenso", "Suspensos"], ["encerrado", "Encerrados"]].map(([k, t]) => `<button data-f="${k}" aria-pressed="${filtro === k}">${t}</button>`).join("")}</div>
   <button class="pri" id="ctNew">Novo contrato</button>
 </div>
+<div id="ctAvisos"></div><div id="ctAsaas"></div>
 <div class="status" id="ctStatus" style="padding-inline:0"></div>
 <div id="ctList"></div>`;
 }
@@ -93,6 +109,7 @@ function draw() {
   const k = [["Contratos ativos", vivos.filter(c => c.situacao !== "suspenso").length], ["Receita mensal", brl(mrr)], ["Em atraso", `${atras.length} · ${brl(atras.reduce((a, c) => a + Number(c.valor_atrasado || 0), 0))}`, atras.length ? "hot" : ""], ["Renovam em 30 dias", rows.filter(renovaEmBreve).length], ["Recebido no mês", brl(recebido)], ["Suspensos", rows.filter(c => c.situacao === "suspenso").length]];
   $("#ctKpis").innerHTML = k.map(([l, v, c]) => `<div class="stat ${c || ""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
   window.crm?.count("cContratos", atras.length);
+  drawAvisos(); drawAsaas();
   const ql = q.toLowerCase();
   const list = rows.filter(c => (filtro === "todos" || (filtro === "renovar" ? renovaEmBreve(c) : c.situacao === filtro)) && (!ql || [c.cliente, c.responsavel, c.cliente_slug, c.whatsapp, c.email].join(" ").toLowerCase().includes(ql)));
   $("#ctStatus").textContent = err || (!loaded ? "Carregando contratos…" : rows.length ? `${list.length} de ${rows.length} contratos` : "");
@@ -107,6 +124,70 @@ function draw() {
     return `<tr data-ct="${esc(c.id)}"><td><b>${esc(c.cliente)}</b>${c.responsavel ? `<br><span class="note">${esc(c.responsavel)}</span>` : ""}</td><td>${esc(c.plano || "")}</td><td class="num">${brl(c.mensalidade)}</td><td>${fmt(c.proximo_vencimento)}${c.parcelas_atrasadas ? `<br><span class="note">${c.parcelas_atrasadas} em aberto há ${c.dias_atraso} dias</span>` : ""}</td><td>${fmt(c.fim)}<br><span class="${renovaEmBreve(c) ? "ct-pill soon" : "note"}">${c.dias_restantes >= 0 ? `faltam ${c.dias_restantes} dias` : `venceu há ${-c.dias_restantes} dias`}</span></td><td><span class="ct-pill ${sc}">${esc(sl)}</span></td><td>${painel}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
+
+// ---- avisos automáticos (supabase/avisos.sql) ----
+const AV = { mensalidade_vencendo: "Vence em 3 dias", mensalidade_hoje: "Vence hoje", mensalidade_atrasada: "Atrasada", renovacao: "Renovação" };
+const avTipo = a => (AV[a.tipo] || a.tipo) + (a.tipo === "mensalidade_atrasada" ? " (" + a.marco + ")" : a.tipo === "renovacao" ? " (" + String(a.marco).split(":")[1] + ")" : "");
+const AVST = { pendente: "pendente", enviado: "enviado", erro: "erro", sem_provedor: "e-mail desligado", ignorado: "ignorado" };
+function drawAvisos() {
+  const box = $("#ctAvisos"); if (!box) return;
+  if (!avSt && !avisos.length) { box.innerHTML = ""; return; }
+  const fila = avisos.filter(a => a.canal === "whatsapp" && a.status === "pendente");
+  const mails = avisos.filter(a => a.canal === "email");
+  const erros = mails.filter(a => a.status === "erro").length;
+  const emailInfo = avSt?.email_ativo ? `E-mail automático ligado (${esc(avSt.provedor)}, de ${esc(avSt.remetente)}).` : "E-mail automático desligado: falta a chave do provedor de e-mail.";
+  box.innerHTML = `<div class="ct-av"><h3>Avisos automáticos <span class="ct-pill ${fila.length ? "soon" : "ok"}">${fila.length} no WhatsApp para enviar</span>${erros ? `<span class="ct-pill late">${erros} e-mail com erro</span>` : ""}<span class="sp"></span><button id="ctAvRun">Gerar avisos de hoje</button></h3>
+<p class="note">Todo dia às 9h a rotina cria os avisos de mensalidade (3 dias antes, no dia, e 1, 5 e 10 dias de atraso) e de renovação. ${emailInfo} ${mails.length ? `${mails.filter(a => a.status === "enviado").length} e-mails enviados nos últimos 30 dias.` : ""} ${esc(avMsg)}</p>
+${fila.length ? `<ul>${fila.map(a => `<li><span class="t"><b>${esc(a.cliente)}</b> · ${esc(avTipo(a))}<br><span class="note">${esc(String(a.texto).split("\n").filter(Boolean)[1] || "")}</span></span><a class="wa" href="${esc(a.link)}" target="_blank" rel="noopener" data-avsent="${esc(a.id)}">Enviar no WhatsApp</a><button data-avskip="${esc(a.id)}">Ignorar</button></li>`).join("")}</ul>` : ""}</div>`;
+}
+async function avMark(id, st) {
+  const { error } = await sb.rpc("aviso_marcar", { aid: id, p_status: st });
+  avMsg = error ? "Não marcou: " + (error.message || error.code) : "";
+  await load(); if (form) paneDraw();
+}
+document.addEventListener("click", async e => {
+  const t = e.target;
+  if (t.dataset?.avsent) { setTimeout(() => avMark(t.dataset.avsent, "enviado"), 300); return; }
+  if (t.dataset?.avskip) { avMark(t.dataset.avskip, "ignorado"); return; }
+  if (t.dataset?.avretry) { const { error } = await sb.rpc("aviso_reenviar", { aid: t.dataset.avretry }); msg = error ? "Não reenviou: " + (error.message || error.code) : "E-mail reenviado."; await load(); if (form) paneDraw(); return; }
+  if (t.id === "ctAvRun") {
+    t.disabled = true; avMsg = "Gerando…"; drawAvisos();
+    const { error } = await sb.rpc("avisos_rodar_agora");
+    avMsg = error ? "Não gerou: " + (error.message || error.code) : "Avisos de hoje conferidos.";
+    await load();
+  }
+});
+
+// ---- cobrança pelo Asaas (supabase/asaas.sql + api/asaas.js) ----
+const WEBHOOK = location.origin + "/api/asaas";
+const ASST = { PENDING: "aguardando", OVERDUE: "vencida no Asaas", RECEIVED: "paga no Asaas", CONFIRMED: "paga no Asaas", RECEIVED_IN_CASH: "baixada no Asaas", REFUNDED: "estornada", DELETED: "removida no Asaas" };
+function drawAsaas() {
+  const box = $("#ctAsaas"); if (!box) return;
+  if (!asa) { box.innerHTML = ""; return; }
+  const semCpf = rows.filter(c => (c.status === "ativo" || c.status === "suspenso") && !String(c.cpf_cnpj || "").replace(/\D/g, "")).length;
+  const pill = !asa.tem_chave ? `<span class="ct-pill soon">sem chave</span>` : asa.ativo ? `<span class="ct-pill ok">ligado · ${asa.ambiente === "producao" ? "produção" : "teste (sandbox)"}</span>` : `<span class="ct-pill off">pausado</span>`;
+  const erros = asa.erros || [];
+  box.innerHTML = `<div class="ct-av"><h3>Cobrança pelo Asaas ${pill}${erros.length ? `<span class="ct-pill late">${erros.length} erro${erros.length > 1 ? "s" : ""}</span>` : ""}<span class="sp"></span><button id="asaToggle" aria-expanded="${asaOpen}">${asaOpen ? "Fechar" : asa.tem_chave ? "Configurar" : "Ligar"}</button></h3>
+<p class="note">${asa.tem_chave ? `As cobranças (Pix, boleto ou cartão) são criadas sozinhas ${esc(asa.dias_antes)} dias antes do vencimento e o pagamento é confirmado aqui sem você mexer. ${asa.suspender_apos_dias > 0 ? `Parcela vencida há mais de ${esc(asa.suspender_apos_dias)} dias suspende o painel do cliente (o site continua no ar) e libera sozinho quando pagar.` : "Suspensão automática desligada."} ${asa.ultimo_evento ? "Último aviso do Asaas: " + new Date(asa.ultimo_evento).toLocaleString("pt-BR") + "." : "O Asaas ainda não mandou nenhum aviso (confira o webhook)."}${semCpf ? ` <b>${semCpf} contrato${semCpf > 1 ? "s" : ""} sem CPF/CNPJ</b>: sem ele o Asaas não cria a cobrança.` : ""}` : "Cole a chave da API do Asaas para gerar os links de pagamento e confirmar os pagamentos sozinho."} ${esc(asaMsg)}</p>
+${erros.length ? `<ul>${erros.slice(0, 5).map(e => { const c = rows.find(x => x.id === e.ref) || rows.find(x => pays.some(p => p.id === e.ref && p.contrato_id === x.id)); return `<li><span class="t"><b>${esc(c?.cliente || "")}</b> · ${e.tipo === "cliente" ? "cadastro do cliente" : e.tipo === "cobranca" ? "criar cobrança" : "baixa manual"}<br><span class="note">${esc(e.erro || "")}</span></span></li>`; }).join("")}</ul>` : ""}
+${asaOpen ? `<div class="grid" style="margin-top:10px">
+<label class="w">Chave da API ${asa.tem_chave ? `(atual termina em …${esc(asa.chave_fim)})` : ""}<input id="asaKey" type="password" autocomplete="off" placeholder="$aact_..."><span class="note">No Asaas: Integrações &gt; Chaves de API. Chave de teste começa com $aact_hmlg_, de produção com $aact_prod_. Ela fica guardada só no banco; ninguém consegue lê-la de volta pelo CRM.</span></label>
+<label>Criar a cobrança quantos dias antes do vencimento<input id="asaDias" type="number" value="${esc(asa.dias_antes)}"></label>
+<label>Suspender o painel após quantos dias de atraso (0 = nunca)<input id="asaSusp" type="number" value="${esc(asa.suspender_apos_dias)}"></label>
+<label class="w">Webhook (no Asaas: Integrações &gt; Webhooks &gt; Adicionar, eventos de Cobranças)<input readonly value="${esc(WEBHOOK)}" onclick="this.select()"><span class="note">Token de autenticação do webhook (copie e cole no mesmo formulário):</span><input readonly value="${esc(asa.webhook_token)}" onclick="this.select()"></label>
+</div><div class="ct-act" style="margin-top:10px"><button class="pri" id="asaSave">Salvar</button>${asa.tem_chave ? `<button id="asaRun">Gerar cobranças agora</button><button id="asaPause">${asa.ativo ? "Pausar" : "Retomar"}</button>` : ""}</div>` : ""}</div>`;
+}
+document.addEventListener("click", async e => {
+  const t = e.target; if (!sb) return;
+  const call = async (fn, ok) => { asaMsg = "Salvando…"; drawAsaas(); const { error } = await fn(); asaMsg = error ? "Não salvou: " + (error.message || error.code) : ok; await load(); };
+  if (t.id === "asaToggle") { asaOpen = !asaOpen; asaMsg = ""; drawAsaas(); }
+  else if (t.id === "asaSave") {
+    const key = $("#asaKey").value.trim(), dias = Number($("#asaDias").value), susp = Number($("#asaSusp").value);
+    await call(() => sb.rpc("asaas_configurar", { p_api_key: key || null, p_dias_antes: Number.isFinite(dias) ? dias : null, p_suspender_apos_dias: Number.isFinite(susp) ? susp : null }), key ? "Chave salva. As cobranças começam a ser criadas no próximo minuto." : "Salvo.");
+  }
+  else if (t.id === "asaRun") await call(() => sb.rpc("asaas_sincronizar_agora"), "Pedidos enviados ao Asaas. Os links aparecem em até 1 minuto.");
+  else if (t.id === "asaPause") await call(() => sb.rpc("asaas_configurar", { p_ativo: !asa.ativo }), asa.ativo ? "Cobrança automática pausada." : "Cobrança automática retomada.");
+});
 
 // ---- painel lateral ----
 const pane = document.createElement("aside");
@@ -144,7 +225,7 @@ function newForm(lead) {
 
 function openContrato(id) {
   cur = rows.find(c => c.id === id); if (!cur) return;
-  form = { cliente: cur.cliente, responsavel: cur.responsavel, whatsapp: cur.whatsapp, email: cur.email, cliente_slug: cur.cliente_slug, plano: cur.plano, dia_vencimento: cur.dia_vencimento, aviso_dias: cur.aviso_dias, forma_pagamento: cur.forma_pagamento, notas: cur.notas, renovar_meses: 6, renovar_valor: cur.mensalidade };
+  form = { cpf_cnpj: cur.cpf_cnpj || "", cliente: cur.cliente, responsavel: cur.responsavel, whatsapp: cur.whatsapp, email: cur.email, cliente_slug: cur.cliente_slug, plano: cur.plano, dia_vencimento: cur.dia_vencimento, aviso_dias: cur.aviso_dias, forma_pagamento: cur.forma_pagamento, notas: cur.notas, renovar_meses: 6, renovar_valor: cur.mensalidade };
   msg = ""; paneDraw(); openPane();
 }
 
@@ -156,7 +237,7 @@ function paneDraw() {
     $("#ctTitle").textContent = form.cliente ? "Fechar negócio: " + form.cliente : "Novo contrato";
     $("#ctMeta").textContent = form.lead_id ? "Lead " + form.lead_id : "Sem lead de origem";
     const opts = planos.map(p => [p.id, `${p.nome} · ${brl(p.setup)} + ${brl(p.mensalidade)}/mês · ${p.meses} meses`]);
-    $("#ctBody").innerHTML = `<div class="ct-sec"><h3>Cliente</h3><div class="grid">${field("cliente", "Nome do cliente", { w: 1 })}${field("responsavel", "Responsável")}${field("whatsapp", "WhatsApp (só números)")}${field("email", "E-mail")}${field("cliente_slug", "Endereço do painel (slug)", { ph: "ex.: meta-sun", help: "O mesmo slug do site (webcode-sites.vercel.app/<b>slug</b>). Deixe vazio se o painel ainda não foi criado." })}</div></div>
+    $("#ctBody").innerHTML = `<div class="ct-sec"><h3>Cliente</h3><div class="grid">${field("cliente", "Nome do cliente", { w: 1 })}${field("responsavel", "Responsável")}${field("whatsapp", "WhatsApp (só números)")}${field("email", "E-mail")}${field("cliente_slug", "Endereço do painel (slug)", { ph: "ex.: meta-sun", help: "O mesmo slug do site (webcode-sites.vercel.app/<b>slug</b>). Deixe vazio se o painel ainda não foi criado." })}${field("cpf_cnpj", "CPF ou CNPJ", { help: "Necessário para gerar a cobrança no Asaas." })}</div></div>
 <div class="ct-sec"><h3>Plano e valores</h3><div class="grid">${opts.length ? field("plano_id", "Plano", { w: 1, opts: [...opts, ["", "Personalizado"]] }) : ""}${field("plano", "Nome do plano")}${field("meses", "Duração (meses)", { type: "number" })}${field("setup", "Setup (R$)", { type: "number" })}${field("mensalidade", "Mensalidade (R$)", { type: "number" })}${field("setup_pago", "Setup já pago?", { opts: [["nao", "Ainda não"], ["sim", "Sim, recebido hoje"]] })}${field("forma_pagamento", "Forma de pagamento", { opts: [["Pix", "Pix"], ["Boleto", "Boleto"], ["Cartão", "Cartão"], ["Transferência", "Transferência"]] })}</div></div>
 <div class="ct-sec"><h3>Datas</h3><div class="grid">${field("inicio", "Início do contrato", { type: "date" })}${field("primeira_mensalidade", "1ª mensalidade", { type: "date" })}${field("dia_vencimento", "Dia do vencimento", { type: "number" })}${field("aviso_dias", "Avisar o cliente quantos dias antes da renovação", { type: "number" })}${field("notas", "Observações", { w: 1, t: 1 })}</div>
 <p class="note">Fim do contrato: <b>${fmt(form.inicio && form.meses ? addMonths(form.inicio, Number(form.meses)) : "")}</b>. Serão geradas ${Number(form.meses) || 0} mensalidades a partir de ${fmt(form.primeira_mensalidade)}.</p></div>`;
@@ -171,7 +252,7 @@ function paneDraw() {
   const first = String(c.responsavel || c.cliente || "").trim().split(/\s+/)[0];
   const cobrar = waLink(c.whatsapp, `Oi, ${first}! Tudo bem? Aqui é da WebCode 😊 Passando para lembrar da mensalidade do site de ${brl(c.proximo_valor ?? c.mensalidade)} com vencimento em ${fmt(c.proximo_vencimento)}. Qualquer dúvida é só chamar!`);
   const renovar = waLink(c.whatsapp, `Oi, ${first}! Aqui é da WebCode 😊 Seu contrato do site e do painel vai até ${fmt(c.fim)}. Vamos renovar por mais ${c.meses >= 12 ? 12 : 6} meses e manter tudo no ar? Posso te mandar os detalhes?`);
-  $("#ctBody").innerHTML = `${c.situacao === "suspenso" ? `<div class="ct-warn">O acesso deste cliente ao painel está <b>suspenso</b>. O site continua no ar.</div>` : ""}${s?.ok === false ? `<div class="ct-warn">O painel do cliente não recebeu a última atualização: ${esc(s.erro || "erro")}. Confira o slug e clique em Reenviar ao painel.</div>` : ""}
+  $("#ctBody").innerHTML = `${c.situacao === "suspenso" ? `<div class="ct-warn">O acesso deste cliente ao painel está <b>suspenso</b>${c.suspenso_auto ? " automaticamente por atraso; volta sozinho quando o pagamento entrar" : ""}. O site continua no ar.</div>` : ""}${s?.ok === false ? `<div class="ct-warn">O painel do cliente não recebeu a última atualização: ${esc(s.erro || "erro")}. Confira o slug e clique em Reenviar ao painel.</div>` : ""}
 <div class="ct-sec"><h3>Resumo</h3><div class="ct-sum">
 <div><span>Mensalidade</span><b>${brl(c.mensalidade)}</b></div><div><span>Setup</span><b>${brl(c.setup)}</b></div>
 <div><span>Início</span><b>${fmt(c.inicio)}</b></div><div><span>Fim (${c.meses} meses)</span><b>${fmt(c.fim)}</b></div>
@@ -186,10 +267,11 @@ ${c.cliente_slug ? `<button data-a="sync">Reenviar ao painel</button><a href="${
 </div><p class="note">${c.cliente_slug ? `Painel <b>/${esc(c.cliente_slug)}</b>: ${s?.ok ? "sincronizado em " + new Date(s.em).toLocaleString("pt-BR") : s?.ok === false ? "erro na última sincronização" : "aguardando sincronização"}.` : "Sem painel vinculado: preencha o slug abaixo para o cliente ver o contrato."} Suspenso ou encerrado bloqueia o painel do cliente; o site continua no ar.</p></div>
 <div class="ct-sec"><h3>Pagamentos</h3><table class="ct-pays"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th></th></tr></thead><tbody>${ps.map(p => {
     const late = !p.pago_em && p.vencimento < today();
-    return `<tr class="${p.pago_em ? "paid" : late ? "late" : ""}"><td>${p.tipo === "setup" ? "Setup" : p.tipo === "mensalidade" ? "Mensalidade " + (p.parcela ?? "") : "Avulso"}</td><td>${fmt(p.vencimento)}</td><td>${brl(p.valor)}</td><td>${p.pago_em ? "Pago em " + fmt(p.pago_em) + (p.forma ? " · " + esc(p.forma) : "") : late ? "Atrasado" : "Em aberto"}</td><td style="white-space:nowrap">${p.pago_em ? `<button data-undo="${esc(p.id)}">Desfazer</button>` : `<input type="date" data-dt="${esc(p.id)}" value="${today()}" aria-label="Data do pagamento"> <button class="pri" data-pay="${esc(p.id)}">Confirmar</button>`}</td></tr>`;
+    return `<tr class="${p.pago_em ? "paid" : late ? "late" : ""}"><td>${p.tipo === "setup" ? "Setup" : p.tipo === "mensalidade" ? "Mensalidade " + (p.parcela ?? "") : "Avulso"}</td><td>${fmt(p.vencimento)}</td><td>${brl(p.valor)}</td><td>${p.pago_em ? "Pago em " + fmt(p.pago_em) + (p.forma ? " · " + esc(p.forma) : "") : late ? "Atrasado" : "Em aberto"}${p.asaas_status ? `<br><span class="note">${esc(ASST[p.asaas_status] || p.asaas_status)}</span>` : ""}${!p.pago_em && p.asaas_link ? `<br><a href="${esc(p.asaas_link)}" target="_blank" rel="noopener">Link de pagamento</a> · <a href="${esc(waLink(c.whatsapp, `Oi, ${first}! Aqui é da WebCode 😊 Segue o link para pagar ${p.tipo === "setup" ? "a implantação" : "a mensalidade"} de ${brl(p.valor)} (vencimento ${fmt(p.vencimento)}) por Pix, boleto ou cartão: ${p.asaas_link}`))}" target="_blank" rel="noopener">enviar no WhatsApp</a>` : ""}</td><td style="white-space:nowrap">${p.pago_em ? `<button data-undo="${esc(p.id)}">Desfazer</button>` : `<input type="date" data-dt="${esc(p.id)}" value="${today()}" aria-label="Data do pagamento"> <button class="pri" data-pay="${esc(p.id)}">Confirmar</button>`}</td></tr>`;
   }).join("")}</tbody></table></div>
-<div class="ct-sec"><h3>Renovação</h3><div class="grid">${field("renovar_meses", "Renovar por (meses)", { type: "number" })}${field("renovar_valor", "Nova mensalidade (R$)", { type: "number" })}</div><div class="ct-act" style="margin-top:10px"><button class="pri" data-a="renovar">Confirmar renovação</button>${c.whatsapp ? `<a class="wa" href="${esc(renovar)}" target="_blank" rel="noopener">Propor renovação no WhatsApp</a><a href="${esc(cobrar)}" target="_blank" rel="noopener">Lembrar mensalidade</a>` : ""}</div><p class="note">A renovação soma os meses ao contrato e gera as próximas mensalidades. O cliente é avisado no painel ${esc(c.aviso_dias)} dias antes do fim.</p></div>
-<div class="ct-sec"><h3>Dados do contrato</h3><div class="grid">${field("cliente", "Nome do cliente", { w: 1 })}${field("responsavel", "Responsável")}${field("whatsapp", "WhatsApp (só números)")}${field("email", "E-mail")}${field("cliente_slug", "Endereço do painel (slug)", { ph: "ex.: meta-sun" })}${field("plano", "Nome do plano")}${field("forma_pagamento", "Forma de pagamento")}${field("dia_vencimento", "Dia do vencimento", { type: "number", help: "Vale para as próximas renovações." })}${field("aviso_dias", "Avisar quantos dias antes da renovação", { type: "number" })}${field("notas", "Observações", { w: 1, t: 1 })}</div></div>
+<div class="ct-sec"><h3>Renovação</h3><div class="grid">${field("renovar_meses", "Renovar por (meses)", { type: "number" })}${field("renovar_valor", "Nova mensalidade (R$)", { type: "number" })}</div><div class="ct-act" style="margin-top:10px"><button class="pri" data-a="renovar">Confirmar renovação</button>${c.whatsapp ? `<a class="wa" href="${esc(renovar)}" target="_blank" rel="noopener">Propor renovação no WhatsApp</a><a href="${esc(cobrar)}" target="_blank" rel="noopener">Lembrar mensalidade</a>` : ""}</div><p class="note">A renovação soma os meses ao contrato e gera as próximas mensalidades. O cliente é avisado no painel, por e-mail e na fila do WhatsApp ${esc(c.aviso_dias)} e 7 dias antes do fim.</p></div>
+<div class="ct-sec"><h3>Dados do contrato</h3><div class="grid">${field("cliente", "Nome do cliente", { w: 1 })}${field("responsavel", "Responsável")}${field("whatsapp", "WhatsApp (só números)")}${field("email", "E-mail")}${field("cliente_slug", "Endereço do painel (slug)", { ph: "ex.: meta-sun" })}${field("cpf_cnpj", "CPF ou CNPJ (para cobrar pelo Asaas)")}${field("plano", "Nome do plano")}${field("forma_pagamento", "Forma de pagamento")}${field("dia_vencimento", "Dia do vencimento", { type: "number", help: "Vale para as próximas renovações." })}${field("aviso_dias", "Avisar quantos dias antes da renovação", { type: "number" })}${field("notas", "Observações", { w: 1, t: 1 })}</div></div>
+<div class="ct-sec"><h3>Avisos enviados</h3>${(() => { const l = avisos.filter(a => a.contrato_id === c.id); return l.length ? `<table class="ct-pays"><tbody>${l.map(a => `<tr><td>${new Date(a.criado_em).toLocaleDateString("pt-BR")}</td><td>${esc(avTipo(a))}</td><td>${a.canal === "email" ? "E-mail" : "WhatsApp"}</td><td>${esc(AVST[a.status] || a.status)}${a.erro ? `<br><span class="note">${esc(a.erro)}</span>` : ""}</td><td style="white-space:nowrap">${a.canal === "whatsapp" && a.status === "pendente" ? `<a class="wa" style="min-height:34px" href="${esc(a.link)}" target="_blank" rel="noopener" data-avsent="${esc(a.id)}">Enviar</a>` : a.canal === "email" && (a.status === "erro" || a.status === "sem_provedor") ? `<button data-avretry="${esc(a.id)}">Reenviar</button>` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="note">Nenhum aviso nos últimos 30 dias. ${c.email ? "" : "Sem e-mail cadastrado: os avisos saem só pela fila do WhatsApp."}</p>`; })()}</div>
 <div class="ct-sec"><h3>Histórico</h3><ul class="ct-ev">${evs.filter(e => e.contrato_id === c.id).map(e => `<li><span>${new Date(e.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>${esc(e.tipo)}${e.detalhe ? ": " + esc(e.detalhe) : ""}</li>`).join("") || "<li>Nada ainda.</li>"}</ul></div>`;
 }
 
@@ -211,10 +293,13 @@ async function save() {
     const { data, error } = await sb.rpc("fechar_negocio", { p });
     busy = false;
     if (error) { msg = "Não criou: " + (error.message || error.code); paneDraw(); return; }
+    if (digits(form.cpf_cnpj)) await sb.from("contratos").update({ cpf_cnpj: digits(form.cpf_cnpj) }).eq("id", data);
     await load(); location.hash = "contratos"; openContrato(data); msg = "Contrato criado."; paneDraw();
     return;
   }
   const ch = { cliente: String(form.cliente || "").trim(), responsavel: form.responsavel || null, whatsapp: digits(form.whatsapp) || null, email: form.email || null, cliente_slug: String(form.cliente_slug || "").trim().toLowerCase() || null, plano: form.plano || null, forma_pagamento: form.forma_pagamento || null, dia_vencimento: num(form.dia_vencimento) || cur.dia_vencimento, aviso_dias: num(form.aviso_dias) ?? cur.aviso_dias, notas: form.notas || null };
+  if ("cpf_cnpj" in (extra[cur.id] || {})) ch.cpf_cnpj = digits(form.cpf_cnpj) || null;
+  if (ch.cpf_cnpj && ![11, 14].includes(ch.cpf_cnpj.length)) { msg = "CPF tem 11 números e CNPJ tem 14."; paneDraw(); return; }
   if (!ch.cliente) { msg = "Preencha o nome do cliente."; paneDraw(); return; }
   await run(() => sb.from("contratos").update(ch).eq("id", cur.id), "Salvo. O painel do cliente já foi avisado.");
 }
@@ -279,6 +364,7 @@ route();
   sb.channel("rt-contratos")
     .on("postgres_changes", { event: "*", schema: "public", table: "contratos" }, () => { clearTimeout(t); t = setTimeout(load, 400); })
     .on("postgres_changes", { event: "*", schema: "public", table: "pagamentos" }, () => { clearTimeout(t); t = setTimeout(load, 400); })
+    .on("postgres_changes", { event: "*", schema: "public", table: "avisos" }, () => { clearTimeout(t); t = setTimeout(load, 400); })
     .subscribe();
   setInterval(() => { if (!$("#contratos").hidden) load(); }, 60000); // status de sincronização e datas
 })();

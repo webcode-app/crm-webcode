@@ -58,3 +58,8 @@ Rode uma vez no SQL Editor do CRM. Só cria tabelas novas; não mexe em leads, c
 - **Financeiro**: as parcelas dos contratos continuam em `pagamentos` (confirmar recebimento chama `confirmar_pagamento`, que avisa o painel). Despesas e receitas avulsas ficam em `lancamentos`; "Repetir todo mês" cria um lançamento por mês com o mesmo `serie`.
 - **Metas**: `abordados` (1ª abordagem do lead no período), `reunioes` (lead entrou em "Reunião marcada" no período, guardado em `etapas` do lead a partir desta versão), `fechados` (contratos com início no período), `receita` (recebido no período) ou `manual`.
 - **Leads**: cada mudança de etapa grava a data em `data.etapas` e uma linha em `data.historico`; a aba Atividade registra ligações e mensagens. O campo `data.resp` guarda quem da equipe cuida do lead.
+
+## Cobrança e avisos automáticos
+- `supabase/avisos.sql`: avisos de mensalidade e renovação (e-mail por Brevo/Resend + fila de WhatsApp no CRM), rotina diária no pg_cron.
+- `supabase/asaas.sql` + `api/asaas.js`: cobranças no Asaas (Pix, boleto ou cartão), webhook que confirma o pagamento sozinho e suspensão automática do painel por atraso (o site continua no ar).
+- Ordem para aplicar no banco: `contratos.sql`, `avisos.sql`, `asaas.sql`. Depois, na aba Contratos ativos > Cobrança pelo Asaas, cole a chave da API e configure o webhook no Asaas com a URL e o token mostrados ali.
