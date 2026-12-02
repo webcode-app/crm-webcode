@@ -216,16 +216,28 @@ function newForm(lead) {
   const ini = today();
   const prim = addMonths(ini, 1);
   form = {
-    _new: true, lead_id: lead?.id || "", cliente: lead?.name || "", responsavel: lead?.owner || "", whatsapp: lead?.whatsapp || "", email: lead?.email || "",
+    _new: true, lead_id: lead?.id || "", cliente: lead?.name || "", responsavel: lead?.owner || "", whatsapp: lead?.whatsapp || "", email: lead?.email || "", instagram: lead?.instagram || "",
     cliente_slug: lead?.config?.slug || "", plano_id: pl.id, plano: pl.nome, setup: pl.setup, mensalidade: pl.mensalidade, meses: pl.meses,
     inicio: ini, primeira_mensalidade: prim, dia_vencimento: Number(prim.slice(8, 10)), aviso_dias: 15, forma_pagamento: "Pix", setup_pago: "nao", notas: ""
   };
   cur = null; msg = ""; paneDraw(); openPane();
 }
 
+// O Instagram fica no lead de origem (data.instagram); o contrato mostra e edita esse mesmo campo.
+const leadDe = c => c?.lead_id ? (window.crm?.leads || []).find(l => l.id === c.lead_id) : null;
+const igField = () => form.lead_id || cur?.lead_id ? field("instagram", "Instagram", { ph: "@perfil ou link do perfil" }) : "";
+async function salvarInstagram(leadId) {
+  if (!leadId || !("instagram" in (form || {}))) return true;
+  const novo = String(form.instagram || "").trim();
+  const { data, error } = await sb.from("leads").select("data").eq("id", leadId).maybeSingle();
+  if (error || !data) return false;
+  if ((data.data?.instagram || "") === novo) return true;
+  const { error: e2 } = await sb.from("leads").update({ data: { ...data.data, instagram: novo, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }).eq("id", leadId);
+  return !e2;
+}
 function openContrato(id) {
   cur = rows.find(c => c.id === id); if (!cur) return;
-  form = { cpf_cnpj: cur.cpf_cnpj || "", cliente: cur.cliente, responsavel: cur.responsavel, whatsapp: cur.whatsapp, email: cur.email, cliente_slug: cur.cliente_slug, plano: cur.plano, dia_vencimento: cur.dia_vencimento, aviso_dias: cur.aviso_dias, forma_pagamento: cur.forma_pagamento, notas: cur.notas, renovar_meses: 6, renovar_valor: cur.mensalidade };
+  form = { instagram: leadDe(cur)?.instagram || "", cpf_cnpj: cur.cpf_cnpj || "", cliente: cur.cliente, responsavel: cur.responsavel, whatsapp: cur.whatsapp, email: cur.email, cliente_slug: cur.cliente_slug, plano: cur.plano, dia_vencimento: cur.dia_vencimento, aviso_dias: cur.aviso_dias, forma_pagamento: cur.forma_pagamento, notas: cur.notas, renovar_meses: 6, renovar_valor: cur.mensalidade };
   msg = ""; paneDraw(); openPane();
 }
 
@@ -237,7 +249,7 @@ function paneDraw() {
     $("#ctTitle").textContent = form.cliente ? "Fechar negócio: " + form.cliente : "Novo contrato";
     $("#ctMeta").textContent = form.lead_id ? "Lead " + form.lead_id : "Sem lead de origem";
     const opts = planos.map(p => [p.id, `${p.nome} · ${brl(p.setup)} + ${brl(p.mensalidade)}/mês · ${p.meses} meses`]);
-    $("#ctBody").innerHTML = `<div class="ct-sec"><h3>Cliente</h3><div class="grid">${field("cliente", "Nome do cliente", { w: 1 })}${field("responsavel", "Responsável")}${field("whatsapp", "WhatsApp (só números)")}${field("email", "E-mail")}${field("cliente_slug", "Endereço do painel (slug)", { ph: "ex.: meta-sun", help: "O mesmo slug do site (webcode-sites.vercel.app/<b>slug</b>). Deixe vazio se o painel ainda não foi criado." })}${field("cpf_cnpj", "CPF ou CNPJ", { help: "Necessário para gerar a cobrança no Asaas." })}</div></div>
+    $("#ctBody").innerHTML = `<div class="ct-sec"><h3>Cliente</h3><div class="grid">${field("cliente", "Nome do cliente", { w: 1 })}${field("responsavel", "Responsável")}${field("whatsapp", "WhatsApp (só números)")}${field("email", "E-mail")}${igField()}${field("cliente_slug", "Endereço do painel (slug)", { ph: "ex.: meta-sun", help: "O mesmo slug do site (webcode-sites.vercel.app/<b>slug</b>). Deixe vazio se o painel ainda não foi criado." })}${field("cpf_cnpj", "CPF ou CNPJ", { help: "Necessário para gerar a cobrança no Asaas." })}</div></div>
 <div class="ct-sec"><h3>Plano e valores</h3><div class="grid">${opts.length ? field("plano_id", "Plano", { w: 1, opts: [...opts, ["", "Personalizado"]] }) : ""}${field("plano", "Nome do plano")}${field("meses", "Duração (meses)", { type: "number" })}${field("setup", "Setup (R$)", { type: "number" })}${field("mensalidade", "Mensalidade (R$)", { type: "number" })}${field("setup_pago", "Setup já pago?", { opts: [["nao", "Ainda não"], ["sim", "Sim, recebido hoje"]] })}${field("forma_pagamento", "Forma de pagamento", { opts: [["Pix", "Pix"], ["Boleto", "Boleto"], ["Cartão", "Cartão"], ["Transferência", "Transferência"]] })}</div></div>
 <div class="ct-sec"><h3>Datas</h3><div class="grid">${field("inicio", "Início do contrato", { type: "date" })}${field("primeira_mensalidade", "1ª mensalidade", { type: "date" })}${field("dia_vencimento", "Dia do vencimento", { type: "number" })}${field("aviso_dias", "Avisar o cliente quantos dias antes da renovação", { type: "number" })}${field("notas", "Observações", { w: 1, t: 1 })}</div>
 <p class="note">Fim do contrato: <b>${fmt(form.inicio && form.meses ? addMonths(form.inicio, Number(form.meses)) : "")}</b>. Serão geradas ${Number(form.meses) || 0} mensalidades a partir de ${fmt(form.primeira_mensalidade)}.</p></div>`;
@@ -246,7 +258,7 @@ function paneDraw() {
   const c = cur; if (!c) return;
   const [sl, sc] = SIT[c.situacao] || [c.situacao, ""];
   $("#ctTitle").textContent = c.cliente;
-  $("#ctMeta").innerHTML = `<span class="ct-pill ${sc}">${esc(sl)}</span> ${esc(c.plano || "")}${c.lead_id ? " · lead " + esc(c.lead_id) : ""}`;
+  $("#ctMeta").innerHTML = `<span class="ct-pill ${sc}">${esc(sl)}</span> ${esc(c.plano || "")}${c.lead_id ? " · lead " + esc(c.lead_id) : ""}${window.crm?.ig(leadDe(c)?.instagram) ? ` · <a href="${esc(window.crm.igLink(leadDe(c).instagram))}" target="_blank" rel="noopener">@${esc(window.crm.ig(leadDe(c).instagram))}</a>` : ""}`;
   const ps = pays.filter(p => p.contrato_id === c.id);
   const s = sync[c.id];
   const first = String(c.responsavel || c.cliente || "").trim().split(/\s+/)[0];
@@ -270,7 +282,7 @@ ${c.cliente_slug ? `<button data-a="sync">Reenviar ao painel</button><a href="${
     return `<tr class="${p.pago_em ? "paid" : late ? "late" : ""}"><td>${p.tipo === "setup" ? "Setup" : p.tipo === "mensalidade" ? "Mensalidade " + (p.parcela ?? "") : "Avulso"}</td><td>${fmt(p.vencimento)}</td><td>${brl(p.valor)}</td><td>${p.pago_em ? "Pago em " + fmt(p.pago_em) + (p.forma ? " · " + esc(p.forma) : "") : late ? "Atrasado" : "Em aberto"}${p.asaas_status ? `<br><span class="note">${esc(ASST[p.asaas_status] || p.asaas_status)}</span>` : ""}${!p.pago_em && p.asaas_link ? `<br><a href="${esc(p.asaas_link)}" target="_blank" rel="noopener">Link de pagamento</a> · <a href="${esc(waLink(c.whatsapp, `Oi, ${first}! Aqui é da WebCode 😊 Segue o link para pagar ${p.tipo === "setup" ? "a implantação" : "a mensalidade"} de ${brl(p.valor)} (vencimento ${fmt(p.vencimento)}) por Pix, boleto ou cartão: ${p.asaas_link}`))}" target="_blank" rel="noopener">enviar no WhatsApp</a>` : ""}</td><td style="white-space:nowrap">${p.pago_em ? `<button data-undo="${esc(p.id)}">Desfazer</button>` : `<input type="date" data-dt="${esc(p.id)}" value="${today()}" aria-label="Data do pagamento"> <button class="pri" data-pay="${esc(p.id)}">Confirmar</button>`}</td></tr>`;
   }).join("")}</tbody></table></div>
 <div class="ct-sec"><h3>Renovação</h3><div class="grid">${field("renovar_meses", "Renovar por (meses)", { type: "number" })}${field("renovar_valor", "Nova mensalidade (R$)", { type: "number" })}</div><div class="ct-act" style="margin-top:10px"><button class="pri" data-a="renovar">Confirmar renovação</button>${c.whatsapp ? `<a class="wa" href="${esc(renovar)}" target="_blank" rel="noopener">Propor renovação no WhatsApp</a><a href="${esc(cobrar)}" target="_blank" rel="noopener">Lembrar mensalidade</a>` : ""}</div><p class="note">A renovação soma os meses ao contrato e gera as próximas mensalidades. O cliente é avisado no painel, por e-mail e na fila do WhatsApp ${esc(c.aviso_dias)} e 7 dias antes do fim.</p></div>
-<div class="ct-sec"><h3>Dados do contrato</h3><div class="grid">${field("cliente", "Nome do cliente", { w: 1 })}${field("responsavel", "Responsável")}${field("whatsapp", "WhatsApp (só números)")}${field("email", "E-mail")}${field("cliente_slug", "Endereço do painel (slug)", { ph: "ex.: meta-sun" })}${field("cpf_cnpj", "CPF ou CNPJ (para cobrar pelo Asaas)")}${field("plano", "Nome do plano")}${field("forma_pagamento", "Forma de pagamento")}${field("dia_vencimento", "Dia do vencimento", { type: "number", help: "Vale para as próximas renovações." })}${field("aviso_dias", "Avisar quantos dias antes da renovação", { type: "number" })}${field("notas", "Observações", { w: 1, t: 1 })}</div></div>
+<div class="ct-sec"><h3>Dados do contrato</h3><div class="grid">${field("cliente", "Nome do cliente", { w: 1 })}${field("responsavel", "Responsável")}${field("whatsapp", "WhatsApp (só números)")}${field("email", "E-mail")}${igField()}${field("cliente_slug", "Endereço do painel (slug)", { ph: "ex.: meta-sun" })}${field("cpf_cnpj", "CPF ou CNPJ (para cobrar pelo Asaas)")}${field("plano", "Nome do plano")}${field("forma_pagamento", "Forma de pagamento")}${field("dia_vencimento", "Dia do vencimento", { type: "number", help: "Vale para as próximas renovações." })}${field("aviso_dias", "Avisar quantos dias antes da renovação", { type: "number" })}${field("notas", "Observações", { w: 1, t: 1 })}</div></div>
 <div class="ct-sec"><h3>Avisos enviados</h3>${(() => { const l = avisos.filter(a => a.contrato_id === c.id); return l.length ? `<table class="ct-pays"><tbody>${l.map(a => `<tr><td>${new Date(a.criado_em).toLocaleDateString("pt-BR")}</td><td>${esc(avTipo(a))}</td><td>${a.canal === "email" ? "E-mail" : "WhatsApp"}</td><td>${esc(AVST[a.status] || a.status)}${a.erro ? `<br><span class="note">${esc(a.erro)}</span>` : ""}</td><td style="white-space:nowrap">${a.canal === "whatsapp" && a.status === "pendente" ? `<a class="wa" style="min-height:34px" href="${esc(a.link)}" target="_blank" rel="noopener" data-avsent="${esc(a.id)}">Enviar</a>` : a.canal === "email" && (a.status === "erro" || a.status === "sem_provedor") ? `<button data-avretry="${esc(a.id)}">Reenviar</button>` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="note">Nenhum aviso nos últimos 30 dias. ${c.email ? "" : "Sem e-mail cadastrado: os avisos saem só pela fila do WhatsApp."}</p>`; })()}</div>
 <div class="ct-sec"><h3>Histórico</h3><ul class="ct-ev">${evs.filter(e => e.contrato_id === c.id).map(e => `<li><span>${new Date(e.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>${esc(e.tipo)}${e.detalhe ? ": " + esc(e.detalhe) : ""}</li>`).join("") || "<li>Nada ainda.</li>"}</ul></div>`;
 }
@@ -294,13 +306,15 @@ async function save() {
     busy = false;
     if (error) { msg = "Não criou: " + (error.message || error.code); paneDraw(); return; }
     if (digits(form.cpf_cnpj)) await sb.from("contratos").update({ cpf_cnpj: digits(form.cpf_cnpj) }).eq("id", data);
-    await load(); location.hash = "contratos"; openContrato(data); msg = "Contrato criado."; paneDraw();
+    const igOk = await salvarInstagram(form.lead_id);
+    await load(); location.hash = "contratos"; openContrato(data); msg = igOk ? "Contrato criado." : "Contrato criado, mas o Instagram não foi salvo no lead."; paneDraw();
     return;
   }
   const ch = { cliente: String(form.cliente || "").trim(), responsavel: form.responsavel || null, whatsapp: digits(form.whatsapp) || null, email: form.email || null, cliente_slug: String(form.cliente_slug || "").trim().toLowerCase() || null, plano: form.plano || null, forma_pagamento: form.forma_pagamento || null, dia_vencimento: num(form.dia_vencimento) || cur.dia_vencimento, aviso_dias: num(form.aviso_dias) ?? cur.aviso_dias, notas: form.notas || null };
   if ("cpf_cnpj" in (extra[cur.id] || {})) ch.cpf_cnpj = digits(form.cpf_cnpj) || null;
   if (ch.cpf_cnpj && ![11, 14].includes(ch.cpf_cnpj.length)) { msg = "CPF tem 11 números e CNPJ tem 14."; paneDraw(); return; }
   if (!ch.cliente) { msg = "Preencha o nome do cliente."; paneDraw(); return; }
+  if (!(await salvarInstagram(cur.lead_id))) { msg = "Não salvei o Instagram no lead. Tente de novo."; paneDraw(); return; }
   await run(() => sb.from("contratos").update(ch).eq("id", cur.id), "Salvo. O painel do cliente já foi avisado.");
 }
 

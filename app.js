@@ -20,6 +20,10 @@ const quando = iso => { // "hoje", "amanhã", "ontem", "há 3 dias", "em 5 dias"
 };
 const waLink = (num, text) => { let d = String(num || "").replace(/\D/g, ""); if (!d) return ""; if (d.length <= 11) d = "55" + d; return `https://api.whatsapp.com/send/?phone=${d}${text ? "&text=" + encodeURIComponent(text) : ""}`; };
 
+// Instagram: aceita "@perfil", "perfil" ou o link do perfil; devolve só o nome de usuário.
+const ig = v => { let t = String(v || "").trim(); if (!t) return ""; const m = t.match(/instagram\.com\/([^/?#\s]+)/i); if (m) t = m[1]; t = t.replace(/^@+/, ""); return /^(p|reel|reels|stories|explore)$/i.test(t) ? "" : t.replace(/[^\w.]/g, "").slice(0, 30); };
+const igLink = v => { const u = ig(v); return u ? "https://instagram.com/" + u : ""; };
+
 const VIEWS = {
   inicio: ["Início", "O que pede atenção hoje e como a empresa está no mês."],
   funil: ["Funil de vendas", "Leads do Google Maps, do primeiro contato ao fechamento."],
@@ -34,7 +38,7 @@ const viewOf = () => { const v = location.hash.slice(1).split("/")[0]; return VI
 
 let toastT;
 const crm = window.crm = {
-  esc, today, addDays, addMonths, brl, brl0, fmt, fmtCurto, mesNome, Mes, quando, waLink,
+  esc, today, addDays, addMonths, brl, brl0, fmt, fmtCurto, mesNome, Mes, quando, waLink, ig, igLink,
   sb: null, me: null, equipe: [], leads: [], view: viewOf(),
   nomeDe(uid) { return crm.equipe.find(e => e.user_id === uid)?.nome || ""; },
   primeiro(nome) { return String(nome || "").trim().split(/\s+/)[0] || ""; },
