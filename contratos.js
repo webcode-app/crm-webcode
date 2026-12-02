@@ -17,19 +17,14 @@ let sb = null, rows = [], pays = [], evs = [], planos = [], sync = {}, filtro = 
 
 const css = document.createElement("style");
 css.textContent = `
-#contratos{padding:0 max(4vw,16px) 48px}
+#contratos{padding-bottom:48px}
 #contratos[hidden]{display:none}
-.ct-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0 6px}
-.ct-kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.ct-kpi b{display:block;font:700 24px/1.1 "Red Hat Display",sans-serif}
-.ct-kpi span{font-size:13px;color:var(--mute)}
-.ct-kpi.hot b{color:var(--acc)}
-.ct-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;position:sticky;top:0;z-index:5;background:var(--bg)}
+.ct-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0}
 .ct-bar #ctQ{flex:1 1 220px}
 .ct-pill{border-radius:999px;padding:1px 9px;font-size:13px;white-space:nowrap;border:1px solid var(--line);display:inline-block}
-.ct-pill.ok{color:var(--ok);border-color:var(--ok)}
-.ct-pill.late{background:var(--acc);border-color:var(--acc);color:#fff}
-.ct-pill.susp{background:var(--warn);border-color:var(--warn);color:#111}
+.ct-pill.ok{color:var(--ok);border-color:currentColor;background:var(--ok-soft)}
+.ct-pill.late{background:var(--acc-soft);border-color:currentColor;color:var(--acc-ink)}
+.ct-pill.susp{background:var(--warn-soft);border-color:currentColor;color:var(--warn)}
 .ct-pill.off{color:var(--mute)}
 .ct-pill.soon{color:var(--warn);border-color:var(--warn)}
 .ct-sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
@@ -39,7 +34,8 @@ css.textContent = `
 .ct-sum div b{font-size:16px}
 .ct-pays{width:100%;border-collapse:collapse;font-size:14px}
 .ct-pays td,.ct-pays th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;cursor:default}
-.ct-pays tr.late td{color:var(--acc)}
+.ct-pays tr.late td{color:var(--acc-ink)}
+.ct-pays td:nth-child(3){font-variant-numeric:tabular-nums;white-space:nowrap}
 .ct-pays tr.paid td{color:var(--mute)}
 .ct-pays input[type=date]{min-height:34px;padding:4px 6px;font-size:14px}
 .ct-pays button{min-height:34px;padding:4px 10px;font-size:14px}
@@ -49,9 +45,8 @@ css.textContent = `
 .ct-ev{list-style:none;margin:0;padding:0;font-size:14px}
 .ct-ev li{padding:5px 0;border-bottom:1px solid var(--line)}
 .ct-ev li span{color:var(--mute);font-size:12px;margin-right:6px}
-.ct-warn{background:light-dark(#fff4e0,#3a2a00);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.ct-warn{background:var(--warn-soft);border:1px solid light-dark(#f1d9a6,#5a4300);border-radius:8px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 #ctPane .pb{padding-top:12px}
-#ctPane .pf,#pane .pf{padding-right:76px}
 `;
 document.head.appendChild(css);
 
@@ -77,7 +72,7 @@ function renovaEmBreve(c) { return c.status !== "encerrado" && c.dias_restantes 
 
 // ---- tela ----
 function shell() {
-  $("#contratos").innerHTML = `<div class="ct-kpis" id="ctKpis"></div>
+  $("#contratos").innerHTML = `<div class="stats" id="ctKpis"></div>
 <div class="ct-bar">
   <input id="ctQ" type="search" placeholder="Buscar cliente, slug, WhatsApp" aria-label="Buscar contrato">
   <div class="seg" role="group" aria-label="Filtro" id="ctSeg">${[["todos", "Todos"], ["ativo", "Ativos"], ["em_atraso", "Em atraso"], ["renovar", "Renovar em breve"], ["suspenso", "Suspensos"], ["encerrado", "Encerrados"]].map(([k, t]) => `<button data-f="${k}" aria-pressed="${filtro === k}">${t}</button>`).join("")}</div>
@@ -96,7 +91,8 @@ function draw() {
   const mes = today().slice(0, 7);
   const recebido = pays.filter(p => p.pago_em && String(p.pago_em).slice(0, 7) === mes).reduce((a, p) => a + Number(p.valor || 0), 0);
   const k = [["Contratos ativos", vivos.filter(c => c.situacao !== "suspenso").length], ["Receita mensal", brl(mrr)], ["Em atraso", `${atras.length} · ${brl(atras.reduce((a, c) => a + Number(c.valor_atrasado || 0), 0))}`, atras.length ? "hot" : ""], ["Renovam em 30 dias", rows.filter(renovaEmBreve).length], ["Recebido no mês", brl(recebido)], ["Suspensos", rows.filter(c => c.situacao === "suspenso").length]];
-  $("#ctKpis").innerHTML = k.map(([l, v, c]) => `<div class="ct-kpi ${c || ""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  $("#ctKpis").innerHTML = k.map(([l, v, c]) => `<div class="stat ${c || ""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  window.crm?.count("cContratos", atras.length);
   const ql = q.toLowerCase();
   const list = rows.filter(c => (filtro === "todos" || (filtro === "renovar" ? renovaEmBreve(c) : c.situacao === filtro)) && (!ql || [c.cliente, c.responsavel, c.cliente_slug, c.whatsapp, c.email].join(" ").toLowerCase().includes(ql)));
   $("#ctStatus").textContent = err || (!loaded ? "Carregando contratos…" : rows.length ? `${list.length} de ${rows.length} contratos` : "");
@@ -104,7 +100,7 @@ function draw() {
     $("#ctList").innerHTML = `<div class="empty" style="margin-inline:0"><h2 style="font-size:20px">Nenhum contrato ainda</h2><p>Abra um lead no funil e clique em <b>Fechar negócio</b>, ou use <b>Novo contrato</b>. O contrato nasce com o setup e as mensalidades, e o resumo aparece sozinho em Configurações no painel do cliente.</p></div>`;
     return;
   }
-  $("#ctList").innerHTML = `<div class="tbl" style="padding:0"><table class="stack"><thead><tr><th>Cliente</th><th>Plano</th><th>Mensalidade</th><th>Próx. vencimento</th><th>Fim do contrato</th><th>Situação</th><th>Painel</th></tr></thead><tbody>${list.map(c => {
+  $("#ctList").innerHTML = `<div class="tbl"><table class="stack"><thead><tr><th>Cliente</th><th>Plano</th><th class="num">Mensalidade</th><th>Próx. vencimento</th><th>Fim do contrato</th><th>Situação</th><th>Painel</th></tr></thead><tbody>${list.map(c => {
     const [sl, sc] = SIT[c.situacao] || [c.situacao, ""];
     const s = sync[c.id];
     const painel = !c.cliente_slug ? `<span class="note">sem painel</span>` : s?.ok === false ? `<span class="ct-pill late" title="${esc(s.erro || "")}">erro</span>` : s?.ok ? `<span class="ct-pill ok">/${esc(c.cliente_slug)}</span>` : `<span class="note">/${esc(c.cliente_slug)}…</span>`;
@@ -116,13 +112,13 @@ function draw() {
 const pane = document.createElement("aside");
 pane.id = "ctPane"; pane.setAttribute("aria-label", "Contrato"); pane.setAttribute("aria-hidden", "true");
 pane.innerHTML = `<div class="ph"><div style="flex:1"><h2 id="ctTitle"></h2><div class="m" id="ctMeta"></div></div><button id="ctClose" aria-label="Fechar">Fechar</button></div><div class="pb" id="ctBody"></div><div class="pf"><span class="note" id="ctMsg"></span><span class="sp"></span><button class="pri" id="ctSave">Salvar</button></div>`;
-pane.style.cssText = "position:fixed;top:0;right:0;bottom:0;width:min(760px,100%);background:var(--panel);z-index:21;transform:translateX(100%);transition:transform .2s;display:flex;flex-direction:column";
+pane.style.cssText = "position:fixed;top:0;right:0;bottom:0;width:min(760px,100%);background:var(--panel);z-index:21;transform:translateX(100%);transition:transform .2s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column";
 document.body.appendChild(pane);
 const ov = document.createElement("div");
-ov.style.cssText = "position:fixed;inset:0;background:rgba(5,10,30,.5);display:none;z-index:20";
+ov.style.cssText = "position:fixed;inset:0;background:rgba(5,10,30,.45);display:none;z-index:20";
 document.body.appendChild(ov);
-function openPane() { pane.style.transform = "none"; ov.style.display = "block"; pane.setAttribute("aria-hidden", "false"); $("#ctClose").focus(); }
-function closePane() { pane.style.transform = "translateX(100%)"; ov.style.display = "none"; pane.setAttribute("aria-hidden", "true"); cur = null; form = null; msg = ""; }
+function openPane() { pane.style.transform = "none"; pane.style.boxShadow = "-12px 0 32px -16px rgba(5,10,30,.35)"; ov.style.display = "block"; pane.setAttribute("aria-hidden", "false"); $("#ctClose").focus(); }
+function closePane() { pane.style.transform = "translateX(100%)"; pane.style.boxShadow = "none"; ov.style.display = "none"; pane.setAttribute("aria-hidden", "true"); cur = null; form = null; msg = ""; }
 
 function field(k, label, o = {}) {
   const v = form[k] ?? "";
@@ -255,7 +251,9 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("input", e => { if (e.target.id === "ctQ") { q = e.target.value; draw(); } });
 
-// "Fechar negócio" no lead (index.html)
+if (window.crm) window.crm.openContrato = id => { if (!location.hash.startsWith("#contratos")) location.hash = "contratos"; openContrato(id); };
+
+// "Fechar negócio" no lead (funil.js)
 window.addEventListener("crm:fechar", async e => {
   const l = e.detail || {};
   if (l.contratoId && rows.some(c => c.id === l.contratoId)) { location.hash = "contratos"; openContrato(l.contratoId); return; }
@@ -266,9 +264,8 @@ window.addEventListener("crm:fechar", async e => {
 // ---- navegação ----
 function route() {
   const on = location.hash.startsWith("#contratos");
-  document.body.classList.toggle("on-contratos", on);
   $("#contratos").hidden = !on;
-  if (on) { document.title = "Contratos ativos · CRM WebCode"; draw(); }
+  if (on) draw();
 }
 window.addEventListener("hashchange", route);
 route();
