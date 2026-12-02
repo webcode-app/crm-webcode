@@ -1,10 +1,17 @@
-# CRM de leads WebCode
+# Gestão WebCode (CRM)
 
 Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Supabase (projeto `chhbavxlemczpaqmlzin`).
 
 | Arquivo | Para quê |
 |---|---|
-| `index.html` | a tela do CRM |
+| `index.html` | a estrutura da tela (navegação lateral, estilos comuns) |
+| `app.js` | navegação entre as telas, equipe, quem está logado e utilidades comuns |
+| `inicio.js` | tela **Início**: agenda do dia (tarefas, próximos passos, cobranças, renovações, revisões) e números do mês |
+| `funil.js` | **Funil de vendas** (quadro e tabela de leads, detalhe do lead, histórico de contatos, responsável) |
+| `tarefas.js` | **Tarefas** da equipe com prazo e responsável |
+| `financeiro.js` | **Financeiro**: entradas, saídas, resultado do mês, a receber/a pagar, gráfico de 6 meses e planilha |
+| `metas.js` | **Metas** com progresso calculado pelo funil, contratos e financeiro |
+| `supabase/gestao.sql` | tabelas `tarefas`, `lancamentos`, `metas` e a função `equipe_lista` |
 | `db.js` | login + conexão com o Supabase |
 | `config.js` | URL e chave publishable do Supabase (públicas) |
 | `vendor/supabase.js` | supabase-js 2.119.2 (MIT), sem depender de CDN |
@@ -13,11 +20,21 @@ Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Sup
 | `supabase/biblia.sql` | tabela `biblia` (só a equipe lê e grava) |
 | `contratos.js` | aba **Contratos ativos** (fechar negócio, pagamentos, renovação, liberar/suspender o painel do cliente) |
 | `supabase/contratos.sql` | tabelas `planos`, `contratos`, `pagamentos`, `contrato_eventos`, view `contratos_resumo` e a sincronização com o painel |
+| `revisoes.js` | aba **Revisões** (fila de pedidos de ajuste dos clientes e créditos) |
+| `supabase/creditos-asaas.sql` | compra de créditos pelo Asaas (`creditos_compras`, `credito_compra_criar`, baixa pelo webhook) |
+| `supabase/revisoes.sql` | espelho dos pedidos/créditos do painel e funções `revisao_mudar`, `creditos_conceder`, `revisoes_sincronizar` |
 | `supabase/biblia-seed.sql` | conteúdo inicial da Bíblia (não sobrescreve blocos já editados) |
 
 ## Bíblia Comercial (`#biblia`)
 Cada bloco é uma linha da tabela `biblia` (`data`: `section`, `order`, `title`, `kind` fala/whatsapp/email/objecao/nota, `niche` vazio/solar/arquitetura/personal, `text`, `behind`, `tip`, `updatedBy`, `updatedAt`). As seções ficam em `biblia.js`; os textos (inclusive preços) ficam só no banco, atrás do login.
 Campos entre colchetes se preenchem com o lead escolhido: `[nome] [negócio] [nicho] [cidade] [bairro] [nota] [avaliações] [link] [eu]`. Links de WhatsApp saem em `https://api.whatsapp.com/send/?phone=...&text=...` (nunca wa.me).
+
+## Revisões (`#revisoes`)
+O cliente pede ajustes no painel do site (**Pedir revisão**); cada pedido usa créditos (normal 1, urgente 2; regras na tabela `creditos_regras` do webcode-sites). A cota mensal vem do contrato ativo e renova todo dia 1; créditos extras não vencem.
+- A verdade fica no Supabase dos sites. Cada mudança lá chega aqui por `revisoes_receber` (pg_net + chave; aqui só o hash em `revisoes_sync_chave`).
+- Daqui, **Salvar** (status/resposta) e **Conceder créditos** chamam `revisoes_acao` de lá pela `sync_config` (a mesma do contrato). O item fica "enviando ao painel…" até a confirmação voltar.
+- Compra de créditos pelo Asaas (`supabase/creditos-asaas.sql`, depois do `asaas.sql`): o cliente escolhe um pacote no painel (preços em `creditos_pacotes` do webcode-sites), `credito_compra_criar` cria a cobrança com `externalReference` `credito:<id>` e o pagamento confirmado no webhook concede os créditos sozinho. Precisa de contrato com cliente no Asaas (CPF/CNPJ). Liga no webcode-sites com `update creditos_regras set compra_online = true`.
+- Sem Asaas (ou se a cobrança falhar), o cliente compra pelo WhatsApp e a equipe concede aqui com o motivo **Compra**.
 
 ## Acesso
 Só entra quem tem usuário no Supabase **e** está na tabela `equipe`:
@@ -34,6 +51,13 @@ Vercel > Add New > Project > importar `webcode-app/crm-webcode` > Framework "Oth
 - **Suspender acesso** / **Encerrar** bloqueiam o painel do cliente; o site continua no ar. **Liberar acesso** desfaz.
 - **Renovação**: soma meses e gera as próximas mensalidades. O cliente vê o aviso no painel `aviso_dias` antes do fim.
 - **Sincronização com o painel** (Supabase webcode-sites): a cada mudança no contrato, o banco do CRM chama `contrato_receber` de lá via `pg_net`, com um segredo guardado na tabela `sync_config` (sem acesso pelo navegador; lá fica só o hash). Um `pg_cron` reenvia tudo todo dia às 9h para atualizar atrasos. A coluna "Painel" mostra se a última sincronização deu certo.
+
+## Gestão da empresa (`supabase/gestao.sql`)
+Rode uma vez no SQL Editor do CRM. Só cria tabelas novas; não mexe em leads, contratos, pagamentos nem nas sincronizações com o painel. Antes de rodar, as telas Tarefas, Metas e as despesas do Financeiro mostram um aviso; o resto funciona.
+- **Tarefas**: título, responsável (`equipe_lista`), prazo, prioridade, ligação opcional com lead ou contrato. Os próximos passos dos leads aparecem junto na tela de Tarefas e no Início.
+- **Financeiro**: as parcelas dos contratos continuam em `pagamentos` (confirmar recebimento chama `confirmar_pagamento`, que avisa o painel). Despesas e receitas avulsas ficam em `lancamentos`; "Repetir todo mês" cria um lançamento por mês com o mesmo `serie`.
+- **Metas**: `abordados` (1ª abordagem do lead no período), `reunioes` (lead entrou em "Reunião marcada" no período, guardado em `etapas` do lead a partir desta versão), `fechados` (contratos com início no período), `receita` (recebido no período) ou `manual`.
+- **Leads**: cada mudança de etapa grava a data em `data.etapas` e uma linha em `data.historico`; a aba Atividade registra ligações e mensagens. O campo `data.resp` guarda quem da equipe cuida do lead.
 
 ## Cobrança e avisos automáticos
 - `supabase/avisos.sql`: avisos de mensalidade e renovação (e-mail por Brevo/Resend + fila de WhatsApp no CRM), rotina diária no pg_cron.

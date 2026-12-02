@@ -3,70 +3,139 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CRM de leads WebCode</title>
+<title>Início · WebCode</title>
+<meta name="theme-color" content="#0b1f4b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: ferramenta de trabalho diária, direta, números primeiro
-   IDEA: um quadro de funil de vendas, cada lead é uma ficha que anda pelas colunas
-   PICTURE: o próprio quadro (kanban) logo abaixo dos números do funil
-   COLOUR and TYPE: azul oxford no topo, painéis brancos, magenta só para prioridade A e resultado; Red Hat Display + Red Hat Text
-   LAYOUT: faixa de números, barra de filtros, quadro rolável na horizontal, painel lateral de detalhe */
-:root{color-scheme:light dark;--bg:light-dark(#f3f5fa,#070f26);--panel:light-dark(#fff,#0f1a3a);--ink:light-dark(#0b1630,#e8ecf7);--mute:light-dark(#5b6785,#9aa6c6);--line:light-dark(#dfe4ef,#1f2c52);--band:#0b1f4b;--acc:#e0115f;--ok:light-dark(#0a7a4b,#38c98b);--warn:light-dark(#9a6200,#f0b44a)}
+/* Gestão WebCode (modo Operate): a ferramenta some atrás da tarefa.
+   Mundo herdado do CRM: azul oxford na navegação, superfícies claras, magenta só para ação principal,
+   seleção e o que pede atenção. Red Hat Text em toda a interface; Red Hat Display só no título da página. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f5f9,#080e22);--panel:light-dark(#fff,#0f1833);--sunk:light-dark(#eef0f6,#0b1329);
+  --ink:light-dark(#0b1630,#e8ecf7);--mute:light-dark(#56627f,#9ba7c7);--line:light-dark(#dde2ee,#1e2a4d);
+  --side:#0b1f4b;--side-ink:#e9eefb;--side-mute:#a9b6da;--side-hi:rgba(255,255,255,.09);
+  --acc:#d40f58;--acc-soft:light-dark(#fde7ef,#3a0d20);--acc-ink:light-dark(#b80c4b,#ff6b9d);
+  --ok:light-dark(#0a7a4b,#38c98b);--ok-soft:light-dark(#e3f5ec,#0d3324);
+  --warn:light-dark(#8a5800,#f0b44a);--warn-soft:light-dark(#fff3dc,#3a2a00);
+  --info:light-dark(#1d5fd6,#7aa7ff);--info-soft:light-dark(#e6eefc,#13254d);
+  --r:12px;--r-s:8px;--side-w:236px;
+  --shadow:0 1px 2px rgba(11,22,48,.06),0 8px 24px -12px rgba(11,22,48,.18)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;margin:0;line-height:1.1}
-.band{padding:clamp(18px,3vw,32px) max(4vw,16px)}
-header.band{background:var(--band);color:#fff;padding-bottom:20px}
-header h1{font-size:clamp(26px,3.4vw,38px);text-wrap:balance}
-header p{margin:6px 0 0;color:#b9c4e4;max-width:70ch}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:18px}
-.kpi{background:rgba(255,255,255,.07);border-radius:10px;padding:10px 12px}
-.kpi b{display:block;font:700 26px/1.1 "Red Hat Display",sans-serif}
-.kpi span{font-size:13px;color:#b9c4e4}
-.kpi.hot b{color:#ff5c93}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px max(4vw,16px);background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-input,select,textarea,button{font:inherit;font-size:16px;color:inherit}
-input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px}
+html{scrollbar-color:light-dark(#b9c1d6,#2b3a66) transparent}
+::selection{background:var(--acc);color:#fff}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;caret-color:var(--acc)}
+h1,h2,h3{margin:0;line-height:1.2;font-weight:700}
+h2{font-size:1.125rem}h3{font-size:1rem}
+a{color:inherit;text-underline-offset:3px}
+.num,td.num,.stat b,.kpi b{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+
+/* ---- estrutura ---- */
+.app{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);min-height:100vh}
+.side{background:var(--side);color:var(--side-ink);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:18px 12px;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;font:700 19px/1 "Red Hat Display",sans-serif;color:#fff;text-decoration:none}
+.brand i{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--acc);font:700 15px "Red Hat Display",sans-serif;font-style:normal}
+.brand small{display:block;font:500 12px "Red Hat Text",sans-serif;color:var(--side-mute);margin-top:3px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav p{margin:16px 10px 4px;font-size:12px;font-weight:600;color:var(--side-mute)}
+.nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-s);color:var(--side-ink);text-decoration:none;font-weight:500;font-size:14.5px}
+.nav a svg{flex:none;width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.nav a:hover{background:var(--side-hi)}
+.nav a[aria-current=page]{background:#fff;color:var(--side)}
+.nav a[aria-current=page] svg{opacity:1}
+.nav .count{margin-left:auto;min-width:22px;padding:0 7px;border-radius:999px;background:var(--acc);color:#fff;font-size:12px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.nav .count:empty{display:none}
+.me{margin-top:auto;padding:14px 10px 2px;border-top:1px solid rgba(255,255,255,.12);display:flex;align-items:center;gap:10px}
+.me b{display:block;font-size:14px;font-weight:600}
+.me span{font-size:12px;color:var(--side-mute)}
+.me button{margin-left:auto;background:transparent;color:var(--side-ink);border-color:rgba(255,255,255,.25);min-height:34px;padding:4px 10px;font-size:13px}
+.me button:hover{background:var(--side-hi)}
+.avatar{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);font-weight:700;font-size:13px}
+.content{min-width:0;padding-bottom:56px}
+.pg{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;justify-content:space-between;padding:28px max(3vw,16px) 8px}
+.pg h1{font:700 1.75rem/1.15 "Red Hat Display",sans-serif;letter-spacing:-.01em;text-wrap:balance}
+.pg p{margin:4px 0 0;color:var(--mute);max-width:72ch}
+.view{padding:0 max(3vw,16px)}
+
+/* ---- controles ---- */
+input,select,textarea,button{font:inherit;font-size:15px;color:inherit}
+input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-s);padding:8px 10px;min-height:40px}
+input:hover,select:hover,textarea:hover{border-color:light-dark(#b9c1d6,#34437a)}
 textarea{width:100%;min-height:80px;resize:vertical}
-button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 14px;min-height:40px}
-button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.card:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-#q{flex:1 1 220px}
-.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0}.seg button[aria-pressed=true]{background:var(--band);color:#fff}
-.status{padding:10px max(4vw,16px);color:var(--mute);font-size:14px}
-.board{display:flex;gap:12px;overflow-x:auto;padding:4px max(4vw,16px) 24px;scroll-snap-type:x proximity;scroll-padding-inline:max(4vw,16px);align-items:flex-start}
-.col{flex:0 0 260px;background:light-dark(#e8ecf5,#0b1533);border-radius:12px;padding:10px;scroll-snap-align:start;min-height:120px}
-.col.drop{outline:2px dashed var(--acc)}
-.col h3{font-size:15px;display:flex;justify-content:space-between;padding:2px 4px 8px}
-.col h3 span{color:var(--mute);font-weight:500}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;display:block;width:100%;text-align:left}
-.card:hover{border-color:var(--mute)}
-.card .n{font-weight:600;line-height:1.25}
-.card .m{font-size:13px;color:var(--mute);margin-top:2px}
-.card .r{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:13px}
-.tag{border-radius:999px;padding:1px 8px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
-.tag.A{background:var(--acc);border-color:var(--acc);color:#fff}
-.tag.late{color:var(--acc);border-color:var(--acc)}
-.tbl{padding:0 max(4vw,16px) 24px}
-table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden}
-th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-size:13px;color:var(--mute);font-weight:600;cursor:pointer;white-space:nowrap}
-td.num{text-align:right;white-space:nowrap}
-tbody tr{cursor:pointer}tbody tr:hover{background:var(--bg)}
-.runs{padding:0 max(4vw,16px) 40px}
-.runs h2{font-size:20px;margin:8px 0 10px}
-.empty{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:22px;margin:4px max(4vw,16px) 24px;max-width:760px}
-.empty code{background:var(--bg);padding:2px 6px;border-radius:6px}
-#ov{position:fixed;inset:0;background:rgba(5,10,30,.5);display:none;z-index:20}
+button,.btn{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:var(--r-s);padding:8px 14px;min-height:40px;font-weight:500;display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink);transition:background-color .15s,border-color .15s}
+button:hover,.btn:hover{border-color:var(--mute)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.55;cursor:not-allowed;transform:none}
+button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.pri:hover,.btn.pri:hover{background:#b80c4b;border-color:#b80c4b}
+button.ghost{background:transparent;border-color:transparent}
+button.ghost:hover{background:var(--sunk)}
+button.sm,.btn.sm{min-height:32px;padding:4px 10px;font-size:14px}
+.btn.wa{background:#0a7a4b;border-color:#0a7a4b;color:#fff;font-weight:600}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.side :focus-visible{outline-color:#fff}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-s);overflow:hidden;background:var(--panel)}
+.seg button{border:0;border-radius:0;min-height:38px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--side);color:#fff}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0}
+.bar .grow{flex:1 1 220px}
+.bar select{max-width:210px}
+.status{padding:6px 0 10px;color:var(--mute);font-size:14px}
+.note{font-size:13px;color:var(--mute)}
+.tag,.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:13px;white-space:nowrap;border:1px solid var(--line);background:var(--panel);font-weight:500}
+.tag.A,.pill.hot{background:var(--acc);border-color:var(--acc);color:#fff}
+.tag.late,.pill.late{color:var(--acc-ink);border-color:currentColor;background:var(--acc-soft)}
+.pill.ok{color:var(--ok);border-color:currentColor;background:var(--ok-soft)}
+.pill.warn{color:var(--warn);border-color:currentColor;background:var(--warn-soft)}
+.pill.info{color:var(--info);border-color:currentColor;background:var(--info-soft)}
+.pill.off{color:var(--mute)}
+
+/* ---- superfícies ---- */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+.panel>h2{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px}
+.panel>h2 a,.panel>h2 button{font:500 14px "Red Hat Text",sans-serif}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin:8px 0 14px;overflow:hidden}
+.stat{padding:12px 16px;border-right:1px solid var(--line);margin-right:-1px}
+.stat b{display:block;font-size:1.5rem;line-height:1.15;font-weight:700;letter-spacing:-.01em}
+.stat span{font-size:13px;color:var(--mute)}
+.stat.hot b{color:var(--acc-ink)}
+.stat.good b{color:var(--ok)}
+.warnbox{background:var(--warn-soft);border:1px solid light-dark(#f1d9a6,#5a4300);border-radius:var(--r-s);padding:10px 12px;font-size:14px;margin:8px 0 12px}
+.empty{background:var(--panel);border:1px dashed var(--line);border-radius:var(--r);padding:22px;margin:4px 0 24px;max-width:760px}
+.empty h2{margin-bottom:6px}
+.empty code{background:var(--sunk);padding:2px 6px;border-radius:6px}
+.skel{height:14px;border-radius:6px;background:linear-gradient(90deg,var(--sunk),var(--line),var(--sunk));background-size:200% 100%;animation:sk 1.2s ease-in-out infinite;margin:8px 0}
+@keyframes sk{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.skel{animation:none}}
+
+/* ---- tabelas ---- */
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap;background:var(--sunk)}
+th[data-k]{cursor:pointer}
+td.num,th.num{text-align:right;white-space:nowrap}
+tbody tr[data-id],tbody tr[data-ct]{cursor:pointer}
+tbody tr:hover{background:light-dark(#f8f9fc,#121c3a)}
+
+/* ---- painel lateral (detalhe) ---- */
+#ov{position:fixed;inset:0;background:rgba(5,10,30,.45);display:none;z-index:20}
 #ov.on{display:block}
-#pane{position:fixed;top:0;right:0;bottom:0;width:min(720px,100%);background:var(--panel);z-index:21;transform:translateX(100%);transition:transform .2s;display:flex;flex-direction:column}
+#pane{position:fixed;top:0;right:0;bottom:0;width:min(720px,100%);background:var(--panel);z-index:21;transform:translateX(100%);transition:transform .2s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column}
+#pane.on{box-shadow:-12px 0 32px -16px rgba(5,10,30,.35)}
 #pane.on{transform:none}
 @media(prefers-reduced-motion:reduce){#pane{transition:none}}
 .ph{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
-.ph h2{font-size:22px;flex:1}
-.ph .m{color:var(--mute);font-size:14px;margin-top:4px;font-family:"Red Hat Text",sans-serif;font-weight:400}
+.ph h2{font-size:1.3rem;flex:1}
+.ph .m{color:var(--mute);font-size:14px;margin-top:4px;font-weight:400}
+.ph-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--sunk)}
+.ph-tools label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+.ph-tools select{min-height:34px;padding:4px 8px;font-size:14px}
 .tabs{display:flex;gap:4px;padding:8px 18px 0;border-bottom:1px solid var(--line);overflow-x:auto}
 .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;white-space:nowrap}
 .tabs button[aria-selected=true]{border-bottom-color:var(--acc);font-weight:600}
@@ -78,19 +147,67 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--bg)}
 .pf{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pf .sp{flex:1}
 .links{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
-.links a{color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 12px;text-decoration:none;font-size:14px}
+.links a{color:var(--ink);border:1px solid var(--line);border-radius:var(--r-s);padding:7px 12px;text-decoration:none;font-size:14px}
+.links a:hover{border-color:var(--mute)}
 .brief h3{font-size:16px;margin:18px 0 6px}
 .brief h3:first-child{margin-top:0}
 .brief ul,.brief ol{margin:0;padding-left:20px}
 .brief li{margin:3px 0}
-.brief blockquote{margin:6px 0;padding:8px 12px;border-left:3px solid var(--acc);background:var(--bg);border-radius:0 8px 8px 0}
+.brief blockquote{margin:6px 0;padding:8px 12px;border:1px solid var(--line);background:var(--sunk);border-radius:var(--r-s)}
 pre{background:#0b1630;color:#e8ecf7;border-radius:10px;padding:12px;overflow-x:auto;font-size:13px;line-height:1.45;max-height:420px}
 .cmd{display:flex;gap:8px;align-items:center;margin:6px 0}
-.cmd code{flex:1;background:var(--bg);padding:8px 10px;border-radius:8px;overflow-wrap:anywhere;font-size:14px}
+.cmd code{flex:1;background:var(--sunk);padding:8px 10px;border-radius:8px;overflow-wrap:anywhere;font-size:14px}
 .sw{display:inline-block;width:18px;height:18px;border-radius:5px;vertical-align:-4px;border:1px solid var(--line);margin-right:4px}
-.note{font-size:13px;color:var(--mute)}
-body.on-biblia .bar,body.on-biblia #status,body.on-biblia #view,body.on-biblia #runs,body.on-biblia #kpis,body.on-biblia header p,body.on-contratos .bar,body.on-contratos #status,body.on-contratos #view,body.on-contratos #runs,body.on-contratos #kpis,body.on-contratos header p{display:none}
-@media(max-width:600px){.bar{position:static}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:22px}.grid{grid-template-columns:1fr}.col{flex-basis:82vw}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+
+/* ---- funil ---- */
+.flow{display:flex;gap:0;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin:8px 0 6px;overflow-x:auto}
+.flow div{flex:1 0 118px;padding:12px 16px;position:relative}
+.flow div+div{border-left:1px solid var(--line)}
+.flow b{display:block;font-size:1.5rem;line-height:1.15;font-variant-numeric:tabular-nums}
+.flow span{font-size:13px;color:var(--mute)}
+.flow em{font-style:normal;font-size:12px;font-weight:600;color:var(--mute);display:block;margin-top:2px}
+.flow .hot b{color:var(--acc-ink)}
+.board{display:flex;gap:12px;overflow-x:auto;padding:4px 0 24px;scroll-snap-type:x proximity;align-items:flex-start}
+.col{flex:0 0 268px;background:var(--sunk);border-radius:var(--r);padding:10px;scroll-snap-align:start;min-height:120px}
+.col.drop{outline:2px dashed var(--acc)}
+.col h3{font-size:14px;display:flex;justify-content:space-between;padding:2px 4px 8px}
+.col h3 span{color:var(--mute);font-weight:500;font-variant-numeric:tabular-nums}
+.col.closed{flex-basis:200px;opacity:.85}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;display:block;width:100%;text-align:left;font-weight:400;min-height:0}
+.card:hover{border-color:var(--mute)}
+.card .n{font-weight:600;line-height:1.25}
+.card .m{font-size:13px;color:var(--mute);margin-top:2px}
+.card .r{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:13px}
+.more{width:100%;justify-content:center;font-size:14px;color:var(--mute);background:transparent}
+.runs{padding:8px 0 40px}
+.runs h2{margin:8px 0 10px}
+.hist{list-style:none;margin:0;padding:0}
+.hist li{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.hist li span{color:var(--mute);font-size:12px;display:block}
+.logform{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px;margin-bottom:14px}
+
+/* ---- avisos rápidos ---- */
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;background:var(--side);color:#fff;border-radius:10px;padding:10px 16px;font-size:14px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+
+/* ---- celular ---- */
+@media(max-width:900px){
+  .app{grid-template-columns:1fr}
+  .side{position:static;height:auto;padding:10px 10px 0;flex-direction:column}
+  .brand{padding:4px 6px 10px}
+  .nav{flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:10px;scrollbar-width:none}
+  .nav p{display:none}
+  .nav a{white-space:nowrap;padding:7px 10px;flex:none}
+  .me{position:absolute;top:8px;right:10px;border:0;padding:0;margin:0}
+  .me div:not(.avatar){display:none}
+  .side{position:relative}
+}
+@media(max-width:600px){
+  .pg{padding-top:18px}.pg h1{font-size:1.45rem}
+  .grid{grid-template-columns:1fr}.col{flex-basis:82vw}table{font-size:14px}
+  .logform{grid-template-columns:1fr}
+  .stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>window.crmDbReady=new Promise(r=>{window.__resolveDb=r});</script>
@@ -99,198 +216,70 @@ body.on-biblia .bar,body.on-biblia #status,body.on-biblia #view,body.on-biblia #
 <script type="module" src="db.js"></script>
 </head>
 <body>
-<header class="band">
-  <h1>CRM de leads WebCode</h1>
-  <p>Negócios do Google Maps com boas avaliações e sem site. O agente de prospecção cria cada oportunidade aqui com o brief do site pronto para o template.</p>
-  <div class="kpis" id="kpis"></div>
-  <nav class="topnav" aria-label="Seções do CRM"><a href="#" data-v="leads" aria-current="page">Leads</a><a href="#contratos" data-v="contratos">Contratos ativos</a><a href="#biblia" data-v="biblia">Bíblia Comercial</a></nav>
-</header>
-<div class="bar">
-  <input id="q" type="search" placeholder="Buscar nome, cidade, telefone" aria-label="Buscar">
-  <select id="fNiche" aria-label="Nicho"><option value="">Todos os nichos</option></select>
-  <select id="fCity" aria-label="Cidade"><option value="">Todas as cidades</option></select>
-  <select id="fPri" aria-label="Prioridade"><option value="">A e B</option><option>A</option><option>B</option><option value="Descartar">Descartados</option><option value="*">Todas</option></select>
-  <div class="seg" role="group" aria-label="Visão"><button id="vBoard" aria-pressed="true">Funil</button><button id="vTable" aria-pressed="false">Tabela</button></div>
-  <button class="pri" id="add">Novo lead</button>
+<a class="btn sm" href="#conteudo" style="position:absolute;left:-999px;top:8px;z-index:99" onfocus="this.style.left='8px'" onblur="this.style.left='-999px'">Pular para o conteúdo</a>
+<div class="app">
+<aside class="side" aria-label="Navegação">
+  <a class="brand" href="#inicio"><i>W</i><span>WebCode<small>Gestão da empresa</small></span></a>
+  <nav class="nav" id="nav" aria-label="Seções">
+    <a href="#inicio" data-v="inicio"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</a>
+    <p>Comercial</p>
+    <a href="#funil" data-v="funil"><svg viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>Funil de vendas<span class="count" id="cFunil"></span></a>
+    <a href="#tarefas" data-v="tarefas"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Tarefas<span class="count" id="cTarefas"></span></a>
+    <a href="#biblia" data-v="biblia"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Bíblia comercial</a>
+    <p>Clientes</p>
+    <a href="#contratos" data-v="contratos"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Contratos<span class="count" id="cContratos"></span></a>
+    <a href="#revisoes" data-v="revisoes"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Revisões<span class="count" id="cRevisoes"></span></a>
+    <p>Empresa</p>
+    <a href="#financeiro" data-v="financeiro"><svg viewBox="0 0 24 24"><path d="M3 7h18v12H3z"/><path d="M3 11h18M7 15h3"/></svg>Financeiro</a>
+    <a href="#metas" data-v="metas"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Metas</a>
+  </nav>
+  <div class="me"><span class="avatar" id="meAv">·</span><div><b id="meNome">Conectando…</b><span>Equipe WebCode</span></div><button id="sair" type="button">Sair</button></div>
+</aside>
+<div class="content" id="conteudo" tabindex="-1">
+  <header class="pg"><div><h1 id="pgT">Início</h1><p id="pgS"></p></div></header>
+  <main class="view" data-view="inicio" id="inicio" aria-label="Início"></main>
+  <main class="view" data-view="funil" id="funil" aria-label="Funil de vendas" hidden>
+    <div id="flow"></div>
+    <div class="bar">
+      <input id="q" class="grow" type="search" placeholder="Buscar nome, cidade, telefone" aria-label="Buscar leads">
+      <select id="fNiche" aria-label="Nicho"><option value="">Todos os nichos</option></select>
+      <select id="fCity" aria-label="Cidade"><option value="">Todas as cidades</option></select>
+      <select id="fPri" aria-label="Prioridade"><option value="">Prioridade A e B</option><option value="A">Só A</option><option value="B">Só B</option><option value="Descartar">Descartados</option><option value="*">Todas</option></select>
+      <select id="fResp" aria-label="Responsável"><option value="">Toda a equipe</option></select>
+      <div class="seg" role="group" aria-label="Visão"><button id="vBoard" aria-pressed="true">Quadro</button><button id="vTable" aria-pressed="false">Tabela</button></div>
+      <button class="pri" id="add">Novo lead</button>
+    </div>
+    <div class="status" id="status">Carregando leads…</div>
+    <div id="leadsView"></div>
+    <section class="runs" id="runs"></section>
+  </main>
+  <main class="view" data-view="tarefas" id="tarefas" aria-label="Tarefas" hidden></main>
+  <main class="view" data-view="biblia" id="biblia" aria-label="Bíblia comercial" hidden></main>
+  <main class="view" data-view="contratos" id="contratos" aria-label="Contratos" hidden></main>
+  <main class="view" data-view="revisoes" id="revisoes" aria-label="Pedidos de revisão" hidden></main>
+  <main class="view" data-view="financeiro" id="financeiro" aria-label="Financeiro" hidden></main>
+  <main class="view" data-view="metas" id="metas" aria-label="Metas" hidden></main>
 </div>
-<div class="status" id="status">Carregando leads…</div>
-<div id="view"></div>
-<section class="runs" id="runs"></section>
-<main id="biblia" hidden aria-label="Bíblia Comercial"></main>
-<main id="contratos" hidden aria-label="Contratos ativos"></main>
+</div>
 
 <div id="ov"></div>
 <aside id="pane" aria-label="Detalhe do lead" aria-hidden="true">
   <div class="ph"><div style="flex:1"><h2 id="pTitle"></h2><div class="m" id="pMeta"></div></div><button id="pClose" aria-label="Fechar">Fechar</button></div>
+  <div class="ph-tools" id="pTools"></div>
   <div class="tabs" role="tablist" id="pTabs"></div>
   <div class="pb" id="pBody"></div>
-  <div class="pf"><button id="pDel">Excluir</button><button id="pDeal">Fechar negócio</button><span class="sp"></span><span class="note" id="pMsg"></span><button class="pri" id="pSave">Salvar</button></div>
+  <div class="pf"><button id="pDel">Excluir</button><button id="pDeal">Fechar negócio</button><span class="sp"></span><span class="note" id="pMsg" role="status"></span><button class="pri" id="pSave">Salvar</button></div>
 </aside>
+<div id="toast" role="status" aria-live="polite"></div>
 
-<script>
-{
-const STAGES=["Coletado","Site gerado","Abordado","Respondeu","Viu o site","Reunião marcada","Proposta enviada","Fechado","Perdido","Sem resposta"];
-const SITE={nenhum:"Sem site","so-instagram":"Só Instagram/Linktree",quebrado:"Site quebrado",proprio:"Site próprio"};
-const FIELDS=[
- ["Dados",[["name","Nome do negócio","w"],["owner","Nome do dono"],["niche","Nicho"],["template","Template",["","solar","arquitetura","personal"]],["city","Cidade"],["state","UF"],["neighborhood","Bairro"],["address","Endereço","w"],["phone","Telefone"],["whatsapp","WhatsApp (só números)"],["instagram","Instagram (@)"],["category","Categoria no Google"],["mapsUrl","Link da ficha no Maps","w"]]],
- ["Qualificação",[["rating","Nota","n"],["reviewsCount","Nº de avaliações","n"],["lastReview","Avaliação mais recente"],["photosCount","Fotos na ficha","n"],["siteStatus","Situação do site",Object.keys(SITE)],["priority","Prioridade",["A","B","Descartar"]],["qualNotes","Por que essa prioridade","w t"]]],
- ["Abordagem",[["stage","Etapa do funil",STAGES],["previewUrl","Link do site pronto","w"],["channel","Canal da 1ª abordagem",["","Ligação","WhatsApp","DM Instagram"]],["msgVersion","Versão da mensagem",["","A","B"]],["firstContactDate","Data da 1ª abordagem","d"],["nextStep","Próximo passo"],["nextStepDate","Data do próximo passo","d"],["objection","Objeção principal","w"],["notes","Observações","w t"]]]
-];
-const $=s=>document.querySelector(s);
-const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const safeUrl=u=>/^https:\/\//.test(String(u||""))?String(u):"";
-const today=()=>new Date().toISOString().slice(0,10);
-const fmtR=r=>r==null||r===""?"":Number(r).toFixed(1).replace(".",",");
-const fmtD=d=>d?String(d).slice(8,10)+"/"+String(d).slice(5,7):"";
-let db=null,leads=[],runs=[],view="board",sort={k:"createdAt",d:-1},cur=null,curTab=0,draft={},delArm=false;
-
-function filtered(){
-  const q=$("#q").value.trim().toLowerCase(),n=$("#fNiche").value,c=$("#fCity").value,p=$("#fPri").value;
-  return leads.filter(l=>(!n||l.niche===n)&&(!c||l.city===c)&&(p==="*"||(p===""?l.priority!=="Descartar":l.priority===p))&&(!q||[l.name,l.city,l.neighborhood,l.phone,l.whatsapp,l.owner,l.id].join(" ").toLowerCase().includes(q)));
-}
-function kpis(){
-  const act=leads.filter(l=>l.priority!=="Descartar"),idx=s=>STAGES.indexOf(s);
-  const reached=act.filter(l=>idx(l.stage)>=2&&l.stage!=="Perdido"||l.stage==="Perdido"&&l.firstContactDate||l.stage==="Sem resposta");
-  const answered=act.filter(l=>idx(l.stage)>=3&&idx(l.stage)<=7);
-  const meet=act.filter(l=>idx(l.stage)>=5&&idx(l.stage)<=7);
-  const pct=(a,b)=>b?Math.round(a/b*100)+"%":"–";
-  const k=[["Leads ativos",act.length],["Prioridade A",act.filter(l=>l.priority==="A").length,"hot"],["Sites gerados",act.filter(l=>idx(l.stage)>=1).length],["Abordados",reached.length],["Taxa de resposta",pct(answered.length,reached.length)],["Reuniões",meet.length],["Fechados",act.filter(l=>l.stage==="Fechado").length,"hot"]];
-  $("#kpis").innerHTML=k.map(([l,v,c])=>`<div class="kpi ${c||""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
-}
-function fillFilters(){
-  for(const [id,key,label] of [["#fNiche","niche","Todos os nichos"],["#fCity","city","Todas as cidades"]]){
-    const el=$(id),v=el.value,opts=[...new Set(leads.map(l=>l[key]).filter(Boolean))].sort();
-    el.innerHTML=`<option value="">${label}</option>`+opts.map(o=>`<option ${o===v?"selected":""}>${esc(o)}</option>`).join("");
-  }
-}
-function card(l){
-  const late=l.nextStepDate&&l.nextStepDate<=today()&&!["Fechado","Perdido","Sem resposta"].includes(l.stage);
-  return `<button class="card" draggable="true" data-id="${esc(l.id)}"><div class="n">${esc(l.name)}</div><div class="m">${esc(l.niche)} · ${esc([l.neighborhood,l.city].filter(Boolean).join(", "))}</div><div class="r"><span class="tag ${l.priority==="A"?"A":""}">${esc(l.priority||"?")}</span><span class="tag">${esc(fmtR(l.rating))}★ (${esc(l.reviewsCount??0)})</span>${l.nextStepDate?`<span class="tag ${late?"late":""}">${esc(fmtD(l.nextStepDate))} ${esc(l.nextStep||"")}</span>`:""}${l.brief?"":`<span class="tag">sem brief</span>`}</div></button>`;
-}
-function render(){
-  kpis();
-  const list=filtered();
-  $("#status").textContent=leads.length?`${list.length} de ${leads.length} leads`:"";
-  if(!leads.length){
-    $("#view").innerHTML=`<div class="empty"><h2 style="font-size:20px">Nenhum lead ainda</h2><p>Peça para o Claude: <code>prospectar leads de energia solar em Campinas</code>. O agente pesquisa no Google Maps, qualifica e cria cada oportunidade aqui com o brief do site. Você também pode cadastrar um lead à mão em <b>Novo lead</b>.</p></div>`;
-  } else if(view==="board"){
-    $("#view").innerHTML=`<div class="board">${STAGES.map(s=>{const its=list.filter(l=>(l.stage||"Coletado")===s);return `<div class="col" data-stage="${esc(s)}"><h3>${esc(s)} <span>${its.length}</span></h3>${its.sort((a,b)=>(a.priority||"Z").localeCompare(b.priority||"Z")||(b.reviewsCount||0)-(a.reviewsCount||0)).map(card).join("")}</div>`}).join("")}</div>`;
-  } else {
-    const cols=[["name","Negócio"],["niche","Nicho"],["city","Cidade"],["rating","Nota"],["reviewsCount","Aval."],["siteStatus","Site"],["priority","Prior."],["stage","Etapa"],["nextStepDate","Próx. passo"]];
-    const s=[...list].sort((a,b)=>{const x=a[sort.k]??"",y=b[sort.k]??"";return (x>y?1:x<y?-1:0)*sort.d});
-    $("#view").innerHTML=`<div class="tbl"><table class="stack"><thead><tr>${cols.map(([k,t])=>`<th data-k="${k}">${t}${sort.k===k?(sort.d>0?" ↑":" ↓"):""}</th>`).join("")}</tr></thead><tbody>${s.map(l=>`<tr data-id="${esc(l.id)}"><td><b>${esc(l.name)}</b><br><span class="note">${esc(l.id)}</span></td><td>${esc(l.niche)}</td><td>${esc([l.neighborhood,l.city].filter(Boolean).join(", "))}</td><td class="num">${esc(fmtR(l.rating))}</td><td class="num">${esc(l.reviewsCount??"")}</td><td>${esc(SITE[l.siteStatus]||l.siteStatus||"")}</td><td>${esc(l.priority)}</td><td>${esc(l.stage)}</td><td>${esc(fmtD(l.nextStepDate))} ${esc(l.nextStep||"")}</td></tr>`).join("")}</tbody></table></div>`;
-  }
-  $("#runs").innerHTML=runs.length?`<h2>Rodadas do agente</h2><div class="tbl" style="padding:0"><table class="stack"><thead><tr><th>Data</th><th>Busca</th><th>Fichas vistas</th><th>A</th><th>B</th><th>Descartados</th><th>Notas</th></tr></thead><tbody>${[...runs].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.niche)} · ${esc(r.city)}</td><td class="num">${esc(r.seen??"")}</td><td class="num">${esc(r.a??"")}</td><td class="num">${esc(r.b??"")}</td><td class="num">${esc(r.discarded??"")}</td><td>${esc(r.notes||"")}</td></tr>`).join("")}</tbody></table></div>`:"";
-}
-// ---- config -> arquivo .ts ----
-const ident=k=>/^[A-Za-z_$][\w$]*$/.test(k)?k:JSON.stringify(k);
-function ts(v,ind=""){
-  const n=ind+"  ";
-  if(Array.isArray(v)){if(!v.length)return "[]";const flat=v.every(x=>typeof x!=="object");return flat&&JSON.stringify(v).length<90?"["+v.map(x=>JSON.stringify(x)).join(", ")+"]":"[\n"+v.map(x=>n+ts(x,n)).join(",\n")+",\n"+ind+"]"}
-  if(v&&typeof v==="object"){const e=Object.entries(v).filter(([,x])=>x!==undefined&&x!==null);if(!e.length)return "{}";const one="{ "+e.map(([k,x])=>ident(k)+": "+ts(x,n)).join(", ")+" }";return one.length<90&&!one.includes("\n")?one:"{\n"+e.map(([k,x])=>n+ident(k)+": "+ts(x,n)).join(",\n")+",\n"+ind+"}"}
-  return JSON.stringify(v);
-}
-const configTs=c=>`import type { ClientConfig } from "@/lib/types";\n\nconst client: ClientConfig = ${ts(c)};\n\nexport default client;\n`;
-function briefHtml(l){
-  const b=l.brief||{},c=l.config;
-  if(!b.angle&&!c)return `<p>Este lead ainda não tem brief. Peça ao Claude: <b>gerar o brief do site para ${esc(l.name)}</b>.</p>`;
-  const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join("");
-  const col=c?.colors||{};
-  let h=`<div class="brief">`;
-  if(b.angle)h+=`<h3>Ângulo do site e da abordagem</h3><p>${esc(b.angle)}</p>`;
-  h+=`<h3>Template e cores</h3><p>Template <b>${esc(c?.template||l.template||"?")}</b>. ${col.primary?`<span class="sw" style="background:${/^#[0-9a-f]{3,8}$/i.test(col.primary)?col.primary:"transparent"}"></span>${esc(col.primary)}`:""} ${col.secondary?`<span class="sw" style="background:${/^#[0-9a-f]{3,8}$/i.test(col.secondary)?col.secondary:"transparent"}"></span>${esc(col.secondary)}`:""}</p>${b.colorNote?`<p class="note">${esc(b.colorNote)}</p>`:""}`;
-  if(b.photos?.length)h+=`<h3>Fotos para separar</h3><ul>${li(b.photos)}</ul>`;
-  if(b.reviewsToFeature?.length)h+=`<h3>Avaliações em destaque</h3>${b.reviewsToFeature.map(r=>`<blockquote>${esc(r)}</blockquote>`).join("")}`;
-  if(b.todo?.length)h+=`<h3>Checklist antes de publicar</h3><ol>${li(b.todo)}</ol>`;
-  if(b.pitch)h+=`<h3>Mensagem de abordagem sugerida</h3><blockquote>${esc(b.pitch)}</blockquote><button data-copy="pitch">Copiar mensagem</button>`;
-  if(c){const slug=c.slug||"slug",tpl=c.template||"solar";
-    h+=`<h3>Aplicar no projeto sites-templates</h3><p class="note">1. Rode o comando abaixo na pasta do projeto. 2. Substitua o conteúdo de <b>src/clients/${esc(slug)}.ts</b> pelo arquivo abaixo. 3. Troque as fotos marcadas como provisórias.</p><div class="cmd"><code>npm run novo-cliente -- ${esc(tpl)} ${esc(slug)}</code><button data-copy="cmd">Copiar</button></div><div class="cmd"><code>src/clients/${esc(slug)}.ts</code><button data-copy="ts">Copiar arquivo</button></div><pre>${esc(configTs(c))}</pre>`;}
-  return h+`</div>`;
-}
-function formHtml(sec){
-  return `<div class="grid">${sec[1].map(([k,label,o])=>{
-    const v=draft[k]??"",w=typeof o==="string"&&o.includes("w")?"w":"";
-    let input;
-    if(Array.isArray(o))input=`<select data-k="${k}">${o.map(x=>`<option value="${esc(x)}" ${x===v?"selected":""}>${esc(SITE[x]||x||"–")}</option>`).join("")}</select>`;
-    else if(o&&o.includes("t"))input=`<textarea data-k="${k}">${esc(v)}</textarea>`;
-    else input=`<input data-k="${k}" ${o==="n"?'type="number" step="any"':o==="d"?'type="date"':""} value="${esc(v)}">`;
-    return `<label class="${w}">${esc(label)}${input}</label>`}).join("")}</div>`;
-}
-function paneRender(){
-  const l=draft;
-  $("#pTitle").textContent=l.name||"Novo lead";
-  $("#pMeta").textContent=[l.id,l.niche,[l.neighborhood,l.city].filter(Boolean).join(", "),l.createdAt?"coletado "+fmtD(l.createdAt):""].filter(Boolean).join(" · ");
-  const tabs=["Brief do site",...FIELDS.map(f=>f[0])];
-  $("#pTabs").innerHTML=tabs.map((t,i)=>`<button role="tab" aria-selected="${i===curTab}" data-t="${i}">${t}</button>`).join("");
-  const wa=String(l.whatsapp||"").replace(/\D/g,""),maps=safeUrl(l.mapsUrl),prev=safeUrl(l.previewUrl),ig=String(l.instagram||"").replace(/^@/,"").replace(/[^\w.]/g,"");
-  const links=`<div class="links">${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener">Ficha no Maps</a>`:""}${wa?`<a href="https://api.whatsapp.com/send/?phone=55${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(l.whatsapp)}</a>`:""}${ig?`<a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>`:""}${prev?`<a href="${esc(prev)}" target="_blank" rel="noopener">Site pronto</a>`:""}${l.phone?`<span class="tag" style="padding:7px 12px">${esc(l.phone)}</span>`:""}</div>`;
-  $("#pBody").innerHTML=links+(curTab===0?briefHtml(l):formHtml(FIELDS[curTab-1]));
-  $("#pDel").style.display=cur?"":"none";
-  $("#pDeal").style.display=cur?"":"none";
-  $("#pDeal").textContent=l.contratoId?"Ver contrato":"Fechar negócio";
-  $("#pDel").textContent=delArm?"Confirmar exclusão":"Excluir";
-}
-function openLead(id){
-  const l=leads.find(x=>x.id===id);
-  cur=l||null;draft=l?structuredClone(l):{stage:"Coletado",priority:"A",siteStatus:"nenhum",source:"manual"};
-  curTab=l?(l.brief||l.config?0:1):1;delArm=false;$("#pMsg").textContent="";
-  paneRender();$("#pane").classList.add("on");$("#ov").classList.add("on");$("#pane").setAttribute("aria-hidden","false");$("#pClose").focus();
-}
-function closePane(){$("#pane").classList.remove("on");$("#ov").classList.remove("on");$("#pane").setAttribute("aria-hidden","true");cur=null}
-async function save(){
-  if(!db){$("#pMsg").textContent="Sem conexão com o banco.";return}
-  if(!draft.name){$("#pMsg").textContent="Preencha o nome do negócio.";curTab=1;paneRender();return}
-  const msg=$("#pMsg");msg.textContent="Salvando…";
-  try{
-    if(cur){
-      const ch={};for(const k of Object.keys(draft))if(JSON.stringify(draft[k])!==JSON.stringify(cur[k]))ch[k]=draft[k];
-      if(!Object.keys(ch).length){msg.textContent="Nada mudou.";return}
-      if(ch.stage==="Abordado"&&!draft.firstContactDate)ch.firstContactDate=draft.firstContactDate=today();
-      ch.updatedAt=new Date().toISOString();
-      await db.doc("leads/"+cur.id).update(ch);
-    } else {
-      const id="MAN-"+Date.now().toString(36).toUpperCase();
-      draft.id=id;draft.createdAt=today();draft.updatedAt=new Date().toISOString();
-      await db.doc("leads/"+id).set(draft);
-    }
-    msg.textContent="Salvo.";cur=structuredClone(draft);
-  }catch(e){msg.textContent=e?.code==="invalid_argument"?"Você não tem permissão para editar.":"Não salvou ("+(e?.code||"erro")+"). Tente de novo."}
-}
-async function moveStage(id,stage){
-  const l=leads.find(x=>x.id===id);if(!l||l.stage===stage||!db)return;
-  const ch={stage,updatedAt:new Date().toISOString()};if(stage==="Abordado"&&!l.firstContactDate)ch.firstContactDate=today();
-  try{await db.doc("leads/"+id).update(ch)}catch(e){$("#status").textContent="Não foi possível mover ("+(e?.code||"erro")+")."}
-}
-// ---- eventos ----
-for(const id of ["#q","#fNiche","#fCity","#fPri"])$(id).addEventListener("input",render);
-$("#vBoard").onclick=()=>{view="board";$("#vBoard").setAttribute("aria-pressed","true");$("#vTable").setAttribute("aria-pressed","false");render()};
-$("#vTable").onclick=()=>{view="table";$("#vTable").setAttribute("aria-pressed","true");$("#vBoard").setAttribute("aria-pressed","false");render()};
-$("#add").onclick=()=>openLead(null);
-$("#view").addEventListener("click",e=>{const th=e.target.closest("th[data-k]");if(th){const k=th.dataset.k;sort={k,d:sort.k===k?-sort.d:1};render();return}const t=e.target.closest("[data-id]");if(t)openLead(t.dataset.id)});
-$("#view").addEventListener("dragstart",e=>{const c=e.target.closest(".card");if(c)e.dataTransfer.setData("text/plain",c.dataset.id)});
-$("#view").addEventListener("dragover",e=>{const c=e.target.closest(".col");if(c){e.preventDefault();c.classList.add("drop")}});
-$("#view").addEventListener("dragleave",e=>{const c=e.target.closest(".col");if(c&&!c.contains(e.relatedTarget))c.classList.remove("drop")});
-$("#view").addEventListener("drop",e=>{const c=e.target.closest(".col");if(!c)return;e.preventDefault();c.classList.remove("drop");moveStage(e.dataTransfer.getData("text/plain"),c.dataset.stage)});
-$("#ov").onclick=closePane;$("#pClose").onclick=closePane;
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#pane").classList.contains("on"))closePane()});
-$("#pTabs").addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(b){curTab=+b.dataset.t;paneRender()}});
-$("#pBody").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;let v=e.target.value;if(e.target.type==="number")v=v===""?null:+v;draft[k]=v});
-$("#pBody").addEventListener("click",async e=>{const b=e.target.closest("[data-copy]");if(!b)return;const c=draft.config||{};const txt={pitch:draft.brief?.pitch||"",cmd:`npm run novo-cliente -- ${c.template||"solar"} ${c.slug||"slug"}`,ts:configTs(c)}[b.dataset.copy];try{await navigator.clipboard.writeText(txt);b.textContent="Copiado"}catch{b.textContent="Selecione e copie à mão"}setTimeout(()=>{b.textContent=b.dataset.copy==="ts"?"Copiar arquivo":b.dataset.copy==="pitch"?"Copiar mensagem":"Copiar"},1800)});
-$("#pSave").onclick=save;
-$("#pDeal").onclick=()=>{if(!cur)return;const l=structuredClone(cur);closePane();window.dispatchEvent(new CustomEvent("crm:fechar",{detail:l}))};
-$("#pDel").onclick=async()=>{if(!cur||!db)return;if(!delArm){delArm=true;paneRender();return}try{await db.doc("leads/"+cur.id).delete();closePane()}catch(e){$("#pMsg").textContent="Não excluiu ("+(e?.code||"erro")+")."}};
-render();
-// ---- banco ----
-(async()=>{
-  const timer=setTimeout(()=>{$("#status").textContent="O banco de dados ainda não respondeu. Os dados podem estar desatualizados."},10000);
-  try{db=await window.crmDbReady}catch{db=null}
-  if(!db){clearTimeout(timer);$("#status").textContent="Não foi possível conectar ao banco. Confira o config.js.";return}
-  db.collection("leads").onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);leads=s.docs.map(d=>({...d.data(),id:d.id}));window.dispatchEvent(new CustomEvent("crm:leads",{detail:leads}));fillFilters();render();if(cur){const n=leads.find(x=>x.id===cur.id);if(n&&JSON.stringify(n)!==JSON.stringify(cur)&&JSON.stringify(draft)===JSON.stringify(cur)){cur=n;draft=structuredClone(n);paneRender()}}},e=>{clearTimeout(timer);$("#status").textContent="Erro ao carregar os leads ("+e.code+")."});
-  db.collection("runs").onSnapshot(s=>{runs=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{});
-})();
-}
-</script>
+<script src="app.js"></script>
+<script src="funil.js"></script>
+<script src="inicio.js"></script>
+<script src="tarefas.js"></script>
+<script src="financeiro.js"></script>
+<script src="metas.js"></script>
 <script src="biblia.js"></script>
 <script src="contratos.js"></script>
+<script src="revisoes.js"></script>
 </body>
 </html>
