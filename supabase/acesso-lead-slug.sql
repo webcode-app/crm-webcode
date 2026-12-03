@@ -13,6 +13,8 @@ create table if not exists public.acesso_lead_slug (
 
 alter table public.acesso_lead_slug enable row level security;
 revoke all on public.acesso_lead_slug from anon;
+-- Leitura para a equipe logada (a RLS abaixo filtra por is_equipe). Sem este grant a leitura dá 403.
+grant select on public.acesso_lead_slug to authenticated;
 
 drop policy if exists "acesso_lead_slug: equipe" on public.acesso_lead_slug;
 create policy "acesso_lead_slug: equipe" on public.acesso_lead_slug
