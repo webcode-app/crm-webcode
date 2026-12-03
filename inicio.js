@@ -64,7 +64,7 @@ function agenda() {
     .sort((a, b) => (a.priority || "Z").localeCompare(b.priority || "Z") || String(a.nextStepDate).localeCompare(String(b.nextStepDate)));
   if (follow.length > 5) it.push({ o: 3.5, k: "Funil", c: "info", t: `Mais ${follow.length - 5} próximos passos vencidos no funil`, s: "Os cartões com data vencida aparecem primeiro em cada coluna.", a: `<button data-go="funil">Ver funil</button>` });
   for (const l of follow.slice(0, 5))
-    it.push({ o: l.nextStepDate < t ? 1 : 3, k: "Funil", c: l.nextStepDate < t ? "late" : "info", t: `${l.nextStep || "Próximo passo"} · ${l.name}`, s: `${l.stage || "Coletado"} · ${quando(l.nextStepDate)}`, a: `${l.whatsapp ? `<a class="btn" href="${esc(waLink(l.whatsapp))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}<button data-lead="${esc(l.id)}">Abrir</button>` });
+    it.push({ o: l.nextStepDate < t ? 1 : 3, k: "Funil", c: l.nextStepDate < t ? "late" : "info", t: `${l.nextStep || "Próximo passo"} · ${l.name}`, s: `${l.stage || "Novo"} · ${quando(l.nextStepDate)}`, a: `${l.whatsapp ? `<a class="btn" href="${esc(waLink(l.whatsapp))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}<button data-lead="${esc(l.id)}">Abrir</button>` });
   for (const c of contratos.filter(c => c.situacao === "em_atraso")) {
     const first = crm.primeiro(c.responsavel || c.cliente);
     const msg = `Oi, ${first}! Tudo bem? Aqui é da WebCode 😊 Passando para lembrar da mensalidade do site de ${brl(c.proximo_valor ?? c.mensalidade)} que venceu em ${fmtCurto(c.proximo_vencimento)}. Qualquer dúvida é só chamar!`;
@@ -78,7 +78,7 @@ function agenda() {
   for (const r of novas.slice(0, 4))
     it.push({ o: r.prioridade === "urgente" ? 1 : 4, k: r.prioridade === "urgente" ? "Urgente" : "Revisão", c: r.prioridade === "urgente" ? "late" : "info", t: `#${r.numero} ${r.titulo}`, s: `${r.cliente_nome || r.cliente_slug} · pedido ${quando(String(r.criado_em).slice(0, 10))}`, a: `<button data-go="revisoes">Abrir</button>` });
   if (novas.length > 4) it.push({ o: 4, k: "Revisão", c: "info", t: `Mais ${novas.length - 4} pedidos de revisão novos`, s: "", a: `<button data-go="revisoes">Ver fila</button>` });
-  const aEsperando = crm.leads.filter(l => l.priority === "A" && ["Coletado", "Site gerado"].includes(l.stage || "Coletado") && (crm.tarefasV2 ? !crm.proximaTarefa?.(l.id)?.vence_em : !l.nextStepDate));
+  const aEsperando = crm.leads.filter(l => l.priority === "A" && (l.stage || "Novo") === "Novo" && (crm.tarefasV2 ? !crm.proximaTarefa?.(l.id)?.vence_em : !l.nextStepDate));
   if (aEsperando.length) it.push({ o: 6, k: "Prospecção", c: "", t: `${aEsperando.length} ${aEsperando.length === 1 ? "lead A esperando" : "leads A esperando"} o primeiro contato`, s: aEsperando.slice(0, 3).map(l => l.name).join(", ") + (aEsperando.length > 3 ? "…" : ""), a: `<button data-go="funil">Ver funil</button>` });
   return it.sort((a, b) => a.o - b.o);
 }
@@ -96,8 +96,8 @@ function draw() {
   const mrr = contratos.filter(c => c.situacao === "ativo" || c.situacao === "em_atraso").reduce((s, c) => s + Number(c.mensalidade || 0), 0);
   const ativos = contratos.filter(c => c.situacao === "ativo" || c.situacao === "em_atraso").length;
   const metas = crm.metas?.() || [];
-  const act = crm.leads.filter(l => l.priority !== "Descartar"), idx = s => ["Coletado", "Site gerado", "Abordado", "Respondeu", "Viu o site", "Reunião marcada", "Proposta enviada", "Fechado"].indexOf(s);
-  const funil = [["Leads ativos", act.length], ["Abordados", act.filter(l => idx(l.stage) >= 2).length], ["Responderam", act.filter(l => idx(l.stage) >= 3).length], ["Reuniões", act.filter(l => idx(l.stage) >= 5).length], ["Fechados", act.filter(l => l.stage === "Fechado").length]];
+  const act = crm.leads.filter(l => l.priority !== "Descartar"), idx = s => crm.ETAPAS.indexOf(s);
+  const funil = [["Leads ativos", act.length], ["Em contato", act.filter(l => idx(l.stage) >= 1 && l.stage !== "Perdido").length], ["Responderam", act.filter(l => (l.tags || []).includes("Respondeu") || (idx(l.stage) >= 2 && idx(l.stage) <= 4)).length], ["Reuniões", act.filter(l => idx(l.stage) >= 2 && idx(l.stage) <= 4).length], ["Fechados", act.filter(l => l.stage === "Fechado").length]];
   const fmax = Math.max(1, funil[0][1]);
   root.innerHTML = `<div class="in-cols">
     <section class="panel" aria-label="Para hoje">

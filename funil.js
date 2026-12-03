@@ -1,7 +1,7 @@
 // Funil de vendas: leads do Google Maps em quadro (arrastar entre etapas) ou tabela, com o painel de detalhe.
 // Dados na tabela "leads" (data jsonb). Etapas e histórico de contato ficam no próprio lead (etapas, historico).
 (()=>{
-const STAGES=["Coletado","Site gerado","Abordado","Respondeu","Viu o site","Reunião marcada","Proposta enviada","Fechado","Perdido","Sem resposta"];
+const STAGES=window.crm.ETAPAS,MARCOS=window.crm.MARCOS;
 const slugLead=l=>{if(l.config?.slug||l.slug)return String(l.config?.slug||l.slug).trim().toLowerCase();try{return new URL(l.previewUrl).pathname.split("/").filter(Boolean)[0]||""}catch{return ""}};
 const SITE={nenhum:"Sem site","so-instagram":"Só Instagram/Linktree",quebrado:"Site quebrado",proprio:"Site próprio"};
 const FIELDS=[
@@ -15,7 +15,7 @@ const safeUrl=u=>/^https:\/\//.test(String(u||""))?String(u):"";
 const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);}; // dia local (às 21h de RO o UTC já virou)
 const fmtR=r=>r==null||r===""?"":Number(r).toFixed(1).replace(".",",");
 const fmtD=d=>d?String(d).slice(8,10)+"/"+String(d).slice(5,7):"";
-const CLOSED=["Fechado","Perdido","Sem resposta"],LIMIT=24;
+const CLOSED=["Fechado","Perdido"],LIMIT=24;
 let db=null,leads=[],runs=[],view="board",sort={k:"createdAt",d:-1},cur=null,curTab=0,draft={},delArm=false,open={},foco="",abertas={};
 const eu=()=>window.crm?.me?.nome||"";
 // Próximo passo do lead = a próxima tarefa aberta ligada a ele (Tarefas). Antes do tarefas-v2.sql, o campo antigo do lead.
@@ -27,7 +27,7 @@ const PARADO=7;
 const diasDesde=iso=>iso?Math.floor((new Date(today()+"T12:00Z")-new Date(String(iso).slice(0,10)+"T12:00Z"))/864e5):null;
 function ultimoMov(l){const ds=[l.createdAt,...Object.values(l.etapas||{}),...(l.historico||[]).map(h=>h.em)].filter(Boolean).map(d=>String(d).slice(0,10)).sort();return ds[ds.length-1]||""}
 const ativo=l=>!CLOSED.includes(l.stage)&&l.priority!=="Descartar";
-const paradoL=l=>{if(!ativo(l)||(l.stage||"Coletado")==="Coletado")return 0;const d=diasDesde(ultimoMov(l));return d!=null&&d>=PARADO?d:0};
+const paradoL=l=>{if(!ativo(l)||(l.stage||"Novo")==="Novo")return 0;const d=diasDesde(ultimoMov(l));return d!=null&&d>=PARADO?d:0};
 const FOCOS={hoje:["Para hoje",l=>{const p=passo(l);return ativo(l)&&p&&p.d===today()}],atrasados:["Atrasados",l=>ativo(l)&&lateL(l)&&passo(l).d<today()],parados:[`Parados há ${PARADO}+ dias`,l=>paradoL(l)>0],semtarefa:["Sem próxima tarefa",l=>ativo(l)&&!passo(l)],a:["Só prioridade A",l=>l.priority==="A"]};
 function focoBar(base){
   $("#foco").innerHTML=`<button type="button" class="fchip" data-foco="" aria-pressed="${!foco}">Todos <span>${base.length}</span></button>`+Object.entries(FOCOS).map(([k,[t,fn]])=>{const n=base.filter(fn).length;return `<button type="button" class="fchip ${k==="atrasados"&&n?"hot":""}" data-foco="${k}" aria-pressed="${foco===k}">${esc(t)} <span>${n}</span></button>`}).join("");
@@ -39,12 +39,13 @@ function filtered(){
 }
 function kpis(){
   const act=leads.filter(l=>l.priority!=="Descartar"),idx=s=>STAGES.indexOf(s);
-  const reached=act.filter(l=>idx(l.stage)>=2&&l.stage!=="Perdido"||l.stage==="Perdido"&&l.firstContactDate||l.stage==="Sem resposta");
-  const answered=act.filter(l=>idx(l.stage)>=3&&idx(l.stage)<=7);
-  const meet=act.filter(l=>idx(l.stage)>=5&&idx(l.stage)<=7);
+  const tem=(l,t)=>(l.tags||[]).includes(t);
+  const reached=act.filter(l=>idx(l.stage)>=1&&l.stage!=="Perdido"||l.stage==="Perdido"&&(l.firstContactDate||tem(l,"Sem resposta")));
+  const answered=act.filter(l=>tem(l,"Respondeu")||idx(l.stage)>=2&&idx(l.stage)<=4);
+  const meet=act.filter(l=>idx(l.stage)>=2&&idx(l.stage)<=4);
   const won=act.filter(l=>l.stage==="Fechado");
   const pct=(a,b)=>b?Math.round(a/b*100)+"% do passo anterior":"";
-  const steps=[["Leads ativos",act.length,`${act.filter(l=>l.priority==="A").length} com prioridade A`],["Sites gerados",act.filter(l=>idx(l.stage)>=1).length,""],["Abordados",reached.length,""],["Responderam",answered.length,pct(answered.length,reached.length)],["Reuniões",meet.length,pct(meet.length,answered.length)],["Fechados",won.length,pct(won.length,meet.length),"hot"]];
+  const steps=[["Leads ativos",act.length,`${act.filter(l=>l.priority==="A").length} com prioridade A`],["Site pronto",act.filter(l=>tem(l,"Site pronto")).length,""],["Em contato",reached.length,""],["Responderam",answered.length,pct(answered.length,reached.length)],["Reuniões",meet.length,pct(meet.length,answered.length)],["Fechados",won.length,pct(won.length,meet.length),"hot"]];
   $("#flow").innerHTML=`<div class="flow" role="list" aria-label="Funil em números">${steps.map(([l,v,sub,c])=>`<div role="listitem" class="${c||""}"><b>${esc(v)}</b><span>${esc(l)}</span>${sub?`<em>${esc(sub)}</em>`:""}</div>`).join("")}</div>`;
   window.crm?.count("cFunil",0);
 }
@@ -67,6 +68,7 @@ function card(l){
   return `<div class="card ${late&&!hoje?"is-late":hoje?"is-hoje":""}" role="button" tabindex="0" draggable="true" data-id="${esc(l.id)}" aria-label="${esc(l.name)}">
     <div class="c-h"><span class="n">${esc(l.name)}</span>${l.priority==="A"?`<span class="pri" title="Prioridade A">A</span>`:""}</div>
     <div class="m">${esc([nichoCurto(l.niche),l.city].filter(Boolean).join(" · "))}</div>
+    ${(l.tags||[]).length?`<div class="tg">${l.tags.map(t=>`<span class="tag ${t==="Viu o site"||t==="Respondeu"?"ok":t==="Sem resposta"?"off":""}">${esc(t)}</span>`).join("")}</div>`:""}
     ${p?`<div class="nx"><span class="d">${esc(quando)}</span><span class="tx">${esc(p.quem&&p.txt.toLowerCase().startsWith(p.quem.toLowerCase()+":")?p.txt.slice(p.quem.length+1).trim().replace(/^./,c=>c.toUpperCase()):p.txt)}${p.quem&&p.quem!==resp?` <i>· ${esc(p.quem)}</i>`:""}</span></div>`:ativo(l)?`<div class="nx none"><span class="d">Sem próxima tarefa</span></div>`:""}
     ${par?`<div class="parado">Parado há ${par} dias</div>`:""}
     <div class="c-f">${resp?`<span class="who" title="Quem cuida: ${esc(l.resp)}"><span class="av c${Math.max(0,(window.crm?.equipe||[]).findIndex(e=>e.nome===l.resp))%5}">${esc(resp[0].toUpperCase())}</span>${esc(resp)}</span>`:"<span></span>"}<span class="qa">${wa?`<a href="${esc(window.crm.waLink(wa))}" target="_blank" rel="noopener" class="ic wa" title="WhatsApp ${esc(l.whatsapp)}" aria-label="WhatsApp de ${esc(l.name)}">${ICO.wa}</a>`:""}${tel?`<a href="tel:${esc(tel)}" class="ic" title="Ligar ${esc(l.phone)}" aria-label="Ligar para ${esc(l.name)}">${ICO.tel}</a>`:""}</span></div>
@@ -82,7 +84,7 @@ function render(){
     $("#leadsView").innerHTML=`<div class="empty"><h2 style="font-size:20px">Nenhum lead ainda</h2><p>Peça para o Claude: <code>prospectar leads de energia solar em Campinas</code>. O agente pesquisa no Google Maps, qualifica e cria cada oportunidade aqui com o brief do site. Você também pode cadastrar um lead à mão em <b>Novo lead</b>.</p></div>`;
   } else if(view==="board"){
     const filtrando=!!(foco||$("#q").value.trim());
-    $("#leadsView").innerHTML=`<div class="board">${STAGES.filter(s=>!filtrando||list.some(l=>(l.stage||"Coletado")===s)).map(s=>{const its=list.filter(l=>(l.stage||"Coletado")===s).sort((a,b)=>(lateL(b)-lateL(a))||(a.priority||"Z").localeCompare(b.priority||"Z")||String(passo(a)?.d||"9").localeCompare(String(passo(b)?.d||"9"))||(b.reviewsCount||0)-(a.reviewsCount||0));const shown=open[s]?its:its.slice(0,LIMIT);if(CLOSED.includes(s)&&!abertas[s]&&!filtrando)return `<div class="col mini" data-stage="${esc(s)}"><button class="mini-h" data-abrecol="${esc(s)}" title="Mostrar ${esc(s)}"><span>${esc(s)}</span><b>${its.length}</b></button></div>`;return `<div class="col ${CLOSED.includes(s)?"closed":""}" data-stage="${esc(s)}"><h3>${esc(s)} <span>${its.length}${CLOSED.includes(s)?` <button class="ghost sm" data-fechacol="${esc(s)}" aria-label="Recolher ${esc(s)}">Recolher</button>`:""}</span></h3>${shown.map(card).join("")}${its.length>shown.length?`<button class="more" data-more="${esc(s)}">Mostrar mais ${its.length-shown.length}</button>`:""}</div>`}).join("")}</div>`;
+    $("#leadsView").innerHTML=`<div class="board">${STAGES.filter(s=>!filtrando||list.some(l=>(l.stage||"Novo")===s)).map(s=>{const its=list.filter(l=>(l.stage||"Novo")===s).sort((a,b)=>(lateL(b)-lateL(a))||(a.priority||"Z").localeCompare(b.priority||"Z")||String(passo(a)?.d||"9").localeCompare(String(passo(b)?.d||"9"))||(b.reviewsCount||0)-(a.reviewsCount||0));const shown=open[s]?its:its.slice(0,LIMIT);if(CLOSED.includes(s)&&!abertas[s]&&!filtrando)return `<div class="col mini" data-stage="${esc(s)}"><button class="mini-h" data-abrecol="${esc(s)}" title="Mostrar ${esc(s)}"><span>${esc(s)}</span><b>${its.length}</b></button></div>`;return `<div class="col ${CLOSED.includes(s)?"closed":""}" data-stage="${esc(s)}"><h3>${esc(s)} <span>${its.length}${CLOSED.includes(s)?` <button class="ghost sm" data-fechacol="${esc(s)}" aria-label="Recolher ${esc(s)}">Recolher</button>`:""}</span></h3>${shown.map(card).join("")}${its.length>shown.length?`<button class="more" data-more="${esc(s)}">Mostrar mais ${its.length-shown.length}</button>`:""}</div>`}).join("")}</div>`;
   } else {
     const cols=[["name","Negócio"],["niche","Nicho"],["city","Cidade"],["rating","Nota"],["reviewsCount","Aval."],["siteStatus","Site"],["priority","Prior."],["stage","Etapa"],["resp","Resp."],["nextStepDate","Próxima tarefa"]];
     const s=[...list].sort((a,b)=>{const x=a[sort.k]??"",y=b[sort.k]??"";return (x>y?1:x<y?-1:0)*sort.d});
@@ -135,8 +137,8 @@ function atividadeHtml(l){
 const logEntry=(tipo,texto)=>({em:new Date().toISOString(),por:eu(),tipo,texto});
 function stageChange(l,stage,ch){
   ch.etapas={...(l.etapas||{}),[stage]:today()};
-  ch.historico=[...(l.historico||[]),logEntry("Etapa",`${l.stage||"Coletado"} → ${stage}`)];
-  if(stage==="Abordado"&&!l.firstContactDate)ch.firstContactDate=today();
+  ch.historico=[...(l.historico||[]),logEntry("Etapa",`${l.stage||"Novo"} → ${stage}`)];
+  if(stage==="Em contato"&&!l.firstContactDate)ch.firstContactDate=today();
   return ch;
 }
 // Ficha do lead: Resumo (o dia a dia), Ligação, Brief, Dados (tudo que se edita) e Site e acesso.
@@ -152,7 +154,8 @@ function tarefasHtml(l){
 const addD=(iso,n)=>window.crm?.addDays?window.crm.addDays(iso,n):iso;
 function resumoHtml(l){
   const eqs=[...new Set([...(window.crm?.equipe||[]).map(e=>e.nome),l.resp].filter(Boolean))];
-  return `<div class="ld-top"><label>Etapa<select id="pStage">${STAGES.map(s=>`<option ${s===(l.stage||"Coletado")?"selected":""}>${esc(s)}</option>`).join("")}</select></label><label>Quem cuida do lead<select id="pResp"><option value="">Ninguém ainda</option>${eqs.map(n=>`<option ${n===l.resp?"selected":""}>${esc(n)}</option>`).join("")}</select></label><label>Prioridade<select id="pPri">${["A","B","Descartar"].map(x=>`<option ${x===l.priority?"selected":""}>${x}</option>`).join("")}</select></label></div>
+  return `<div class="ld-top"><label>Etapa<select id="pStage">${STAGES.map(s=>`<option ${s===(l.stage||"Novo")?"selected":""}>${esc(s)}</option>`).join("")}</select></label><label>Quem cuida do lead<select id="pResp"><option value="">Ninguém ainda</option>${eqs.map(n=>`<option ${n===l.resp?"selected":""}>${esc(n)}</option>`).join("")}</select></label><label>Prioridade<select id="pPri">${["A","B","Descartar"].map(x=>`<option ${x===l.priority?"selected":""}>${x}</option>`).join("")}</select></label></div>
+  <section class="ld-sec ld-tags"><h3>Marcos</h3><div>${[...new Set([...MARCOS,...(l.tags||[])])].map(t=>`<button type="button" class="fchip" data-tag="${esc(t)}" aria-pressed="${(l.tags||[]).includes(t)}">${esc(t)}</button>`).join("")}</div></section>
   <section class="ld-sec"><h3>Tarefas</h3>${tarefasHtml(l)}</section>
   <section class="ld-sec"><h3>Contatos e histórico</h3>${atividadeHtml(l)}</section>`;
 }
@@ -183,7 +186,7 @@ function paneRender(){
 }
 function openLead(id,aba){
   const l=leads.find(x=>x.id===id);
-  cur=l||null;draft=l?structuredClone(l):{stage:"Coletado",priority:"A",siteStatus:"nenhum",source:"manual"};
+  cur=l||null;draft=l?structuredClone(l):{stage:"Novo",tags:[],priority:"A",siteStatus:"nenhum",source:"manual"};
   curTab=l?(aba==="ligacao"?T_LIG:T_RES):T_DADOS;delArm=false;$("#pMsg").textContent="";
   paneRender();$("#pane").classList.add("on");$("#ov").classList.add("on");$("#pane").setAttribute("aria-hidden","false");$("#pClose").focus();
 }
@@ -201,7 +204,7 @@ async function save(){
       await db.doc("leads/"+cur.id).update(ch);
     } else {
       const id="MAN-"+Date.now().toString(36).toUpperCase();
-      draft.id=id;draft.createdAt=today();draft.updatedAt=new Date().toISOString();draft.resp=draft.resp||eu();draft.etapas={[draft.stage||"Coletado"]:today()};draft.historico=[logEntry("Criado","Lead cadastrado à mão")];
+      draft.id=id;draft.createdAt=today();draft.updatedAt=new Date().toISOString();draft.resp=draft.resp||eu();draft.etapas={[draft.stage||"Novo"]:today()};draft.historico=[logEntry("Criado","Lead cadastrado à mão")];
       await db.doc("leads/"+id).set(draft);
     }
     msg.textContent="Salvo.";const novo=!leads.some(x=>x.id===draft.id);cur=structuredClone(draft);if(novo){curTab=T_RES;paneRender()}
@@ -278,7 +281,7 @@ $("#pBody").addEventListener("change",async e=>{
   if(id==="pPri"){await mudarLead({priority:e.target.value},"Prioridade salva.");return}
   if(e.target.dataset.tkdone){e.target.disabled=true;await window.crm?.statusTarefa?.(e.target.dataset.tkdone,e.target.checked?"feito":"a_fazer");paneRender()}
 });
-$("#pBody").addEventListener("click",async e=>{if(e.target.id==="pRemoveLost"&&cur){const slug=e.target.dataset.slug,{data,error:lookupError}=await window.crm.sb.from("paginas_cache").select("slug").eq("slug",slug).maybeSingle();if(lookupError||!data){window.crm.toast(lookupError?"Não foi possível verificar o cadastro do painel.":"Não há cadastro sincronizado no painel para remover.");return}if(!window.confirm(`Remover a página e o painel de ${cur.name}? O site e o acesso dos membros serão bloqueados; nenhum dado, contrato ou arquivo será apagado. A remoção é reversível. O sistema recusa clientes com contrato.`))return;const {error}=await window.crm.sb.rpc("paginas_mudar_status",{p_slug:slug,p_status:"removido"});if(error){window.crm.toast("Não foi possível enviar a remoção: "+(error.message||error.code));return}window.crm.toast("Pedido de remoção reversível enviado.")}});
+$("#pBody").addEventListener("click",async e=>{const tg=e.target.closest("[data-tag]");if(tg&&cur){const t=tg.dataset.tag,has=(cur.tags||[]).includes(t),tags=has?cur.tags.filter(x=>x!==t):[...(cur.tags||[]),t];await mudarLead({tags,historico:[...(cur.historico||[]),logEntry("Marco",(has?"Tirou ":"Marcou ")+t)]},has?`Marco "${t}" removido.`:`Marco "${t}" marcado.`);paneRender();return}if(e.target.id==="pRemoveLost"&&cur){const slug=e.target.dataset.slug,{data,error:lookupError}=await window.crm.sb.from("paginas_cache").select("slug").eq("slug",slug).maybeSingle();if(lookupError||!data){window.crm.toast(lookupError?"Não foi possível verificar o cadastro do painel.":"Não há cadastro sincronizado no painel para remover.");return}if(!window.confirm(`Remover a página e o painel de ${cur.name}? O site e o acesso dos membros serão bloqueados; nenhum dado, contrato ou arquivo será apagado. A remoção é reversível. O sistema recusa clientes com contrato.`))return;const {error}=await window.crm.sb.rpc("paginas_mudar_status",{p_slug:slug,p_status:"removido"});if(error){window.crm.toast("Não foi possível enviar a remoção: "+(error.message||error.code));return}window.crm.toast("Pedido de remoção reversível enviado.")}});
 $("#pBody").addEventListener("submit",async e=>{
   if(e.target.id!=="ldTk")return;e.preventDefault();if(!cur)return;
   const f=new FormData(e.target),titulo=String(f.get("titulo")||"").trim();if(!titulo)return;
@@ -317,7 +320,7 @@ render();
   const timer=setTimeout(()=>{$("#status").textContent="O banco de dados ainda não respondeu. Os dados podem estar desatualizados."},10000);
   try{db=await window.crmDbReady}catch{db=null}
   if(!db){clearTimeout(timer);$("#status").textContent="Não foi possível conectar ao banco. Confira o config.js.";return}
-  db.collection("leads").onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);leads=s.docs.map(d=>({...d.data(),id:d.id}));window.dispatchEvent(new CustomEvent("crm:leads",{detail:leads}));fillFilters();render();if(cur){const n=leads.find(x=>x.id===cur.id);if(n&&JSON.stringify(n)!==JSON.stringify(cur)&&JSON.stringify(draft)===JSON.stringify(cur)){cur=n;draft=structuredClone(n);paneRender()}}},e=>{clearTimeout(timer);$("#status").textContent="Erro ao carregar os leads ("+e.code+")."});
+  db.collection("leads").onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);leads=s.docs.map(d=>window.crm.normLead({...d.data(),id:d.id}));window.dispatchEvent(new CustomEvent("crm:leads",{detail:leads}));fillFilters();render();if(cur){const n=leads.find(x=>x.id===cur.id);if(n&&JSON.stringify(n)!==JSON.stringify(cur)&&JSON.stringify(draft)===JSON.stringify(cur)){cur=n;draft=structuredClone(n);paneRender()}}},e=>{clearTimeout(timer);$("#status").textContent="Erro ao carregar os leads ("+e.code+")."});
   db.collection("runs").onSnapshot(s=>{runs=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{});
 })();
 })();

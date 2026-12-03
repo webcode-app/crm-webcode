@@ -1,5 +1,5 @@
 // Metas da equipe com progresso calculado pelos dados do CRM. Tabela "metas" (supabase/gestao.sql).
-// abordados = leads com 1ª abordagem no período · reunioes = leads que entraram em "Reunião marcada" no período
+// abordados = leads com 1ª abordagem no período · reunioes = leads que entraram em "Reunião" no período
 // fechados = contratos iniciados no período · receita = dinheiro recebido no período · manual = número digitado
 (() => {
 const { esc, today, addDays, brl, fmt, fmtCurto } = window.crm;
@@ -38,7 +38,7 @@ function atual(m) {
   const nome = m.responsavel ? crm.nomeDe(m.responsavel) : "";
   const doResp = l => !m.responsavel || l.resp === nome;
   if (m.indicador === "abordados") return crm.leads.filter(l => doResp(l) && dentro(l.firstContactDate, m)).length;
-  if (m.indicador === "reunioes") return crm.leads.filter(l => doResp(l) && dentro(l.etapas?.["Reunião marcada"], m)).length;
+  if (m.indicador === "reunioes") return crm.leads.filter(l => doResp(l) && dentro(l.etapas?.["Reunião"] || l.etapas?.["Reunião marcada"], m)).length;
   if (m.indicador === "fechados") return contratos.filter(c => (!m.responsavel || c.criado_por === m.responsavel) && dentro(c.inicio, m)).length;
   if (m.indicador === "receita") return (crm.financas?.movs() || []).filter(x => x.tipo === "receita" && dentro(x.pago_em, m)).reduce((s, x) => s + x.valor, 0);
   return Number(m.atual_manual || 0);
@@ -91,7 +91,7 @@ function draw() {
   ${form ? formHtml(form) : ""}
   ${!loaded ? `<div class="skel"></div>` : !rows.length && !form ? `<div class="empty"><h2>Nenhuma meta ainda</h2><p>Crie as metas da quinzena com o Pedro, por exemplo <b>60 leads abordados</b>, <b>8 reuniões</b> e <b>3 contratos</b>. O progresso se calcula sozinho a partir do funil, dos contratos e do financeiro, e a marca na barra mostra onde vocês deveriam estar hoje.</p></div>` : ""}
   <div class="mt-list">${ativas.map(card).join("")}${verAntigas ? antigas.map(card).join("") : ""}</div>
-  <p class="note" style="margin-top:14px">Reuniões contam a partir de quando o lead passa para "Reunião marcada" nesta versão do CRM. Metas com responsável contam só os leads e contratos daquela pessoa.</p>`;
+  <p class="note" style="margin-top:14px">Reuniões contam a partir de quando o lead passa para "Reunião" nesta versão do CRM. Metas com responsável contam só os leads e contratos daquela pessoa.</p>`;
 }
 
 async function load() {

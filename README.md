@@ -9,6 +9,7 @@ Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Sup
 | `inicio.js` | tela **Início**: agenda do dia (tarefas, próximos passos, cobranças, renovações, revisões) e números do mês |
 | `funil.js` | **Funil de vendas** (quadro e tabela de leads, detalhe do lead, histórico de contatos, responsável) |
 | `tarefas.js` | **Tarefas**: lista única da equipe (responsável, prazo, status, projeto), por prazo, pessoa, projeto ou quadro |
+| `supabase/funil-v2.sql` | funil com 6 etapas, marcos como etiquetas e sequência padrão de tarefas por etapa (rodar depois do tarefas-v2) |
 | `supabase/tarefas-v2.sql` | status e origem nas tarefas; os próximos passos dos leads viram tarefas (gatilho + migração repetível) |
 | `financeiro.js` | **Financeiro**: entradas, saídas, resultado do mês, a receber/a pagar, gráfico de 6 meses e planilha |
 | `metas.js` | **Metas** com progresso calculado pelo funil, contratos e financeiro |
@@ -91,3 +92,11 @@ Rode uma vez no SQL Editor do CRM (pode repetir). Aba **Ligação** no painel do
 - O áudio sobe em partes de 10 s para `ligacoes/<lead>/<id>/partes/` enquanto grava. Ao parar, vira um arquivo só (`ligacao.webm` ou `.m4a`) e as partes são apagadas. Se a aba fechar no meio, a gravação aparece como "interrompida" e **Recuperar áudio** junta as partes.
 - Bucket privado: ouvir e baixar usam links assinados de 1 h/10 min, só para quem está na `equipe`.
 - Para transcrever: **Baixar** no card e mandar o arquivo para o assistente (Whisper aceita webm e m4a).
+
+## Funil v2 (`supabase/funil-v2.sql`)
+
+Etapas: **Novo → Em contato → Reunião → Proposta → Fechado | Perdido**. Os marcos (Site pronto, Respondeu, Viu o site, Sem resposta) viram etiquetas no cartão e se marcam na ficha do lead.
+
+- Agentes que ainda gravam nomes antigos (Coletado, Site gerado, Viu o site...) são convertidos pelo gatilho `lead_funil_v2`. A etapa antiga fica em `data.etapaAntiga`.
+- Todo lead novo ganha a sequência de "Novo" (tabela `sequencias`, editável no SQL Editor). Entrar em Reunião ou Proposta cria a sequência da etapa e conclui a cadência anterior. Fechado ou Perdido conclui as tarefas da sequência.
+- Tarefas da sequência têm `origem = seq:<lead>:<etapa>:<ordem>`, então nada se duplica.

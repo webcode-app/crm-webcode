@@ -3,7 +3,7 @@
 const $ = s => document.querySelector(s), root = $("#paginas");
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 let cache = [], loaded = false, loading = false, erro = "", incluirRemovidas = false, seq = 0;
-const OPEN = new Set(["Coletado","Site gerado","Abordado","Respondeu","Viu o site","Reunião marcada","Proposta enviada"]);
+const OPEN = new Set(["Novo","Em contato","Reunião","Proposta","Coletado","Site gerado","Abordado","Respondeu","Viu o site","Reunião marcada","Proposta enviada"]);
 const dataBr = v => v ? new Date(v).toLocaleDateString("pt-BR") : "—";
 function slugDoLead(l) {
   if (l.config?.slug || l.slug) return String(l.config?.slug || l.slug).trim().toLowerCase();
@@ -21,7 +21,7 @@ function render() {
   if(root.hidden)return;
   if(!crm.sb){root.innerHTML='<div class="warnbox">Sem conexão com o banco.</div>';return}
   if(!loaded){root.innerHTML='<div class="skel"></div><div class="skel" style="width:70%"></div>';return}
-  const activeLeads=crm.leads.filter(l=>OPEN.has(l.stage||"Coletado")&&l.priority!=="Descartar"&&slugDoLead(l));
+  const activeLeads=crm.leads.filter(l=>OPEN.has(l.stage||"Novo")&&l.priority!=="Descartar"&&slugDoLead(l));
   const pages=activeLeads.map(l=>{const slug=slugDoLead(l),p=cache.find(x=>x.slug===slug);return {l,p:p||{slug,nome:l.name,criado_em:null,acessos:null,status:null,missing:true}};})
     .filter(x=>x.p.missing||incluirRemovidas||x.p.status!=="removido");
   const stamp=cache.reduce((a,p)=>p.atualizado_em>a?p.atualizado_em:a,"");
