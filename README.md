@@ -8,7 +8,8 @@ Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Sup
 | `app.js` | navegação entre as telas, equipe, quem está logado e utilidades comuns |
 | `inicio.js` | tela **Início**: agenda do dia (tarefas, próximos passos, cobranças, renovações, revisões) e números do mês |
 | `funil.js` | **Funil de vendas** (quadro e tabela de leads, detalhe do lead, histórico de contatos, responsável) |
-| `tarefas.js` | **Tarefas** da equipe com prazo e responsável |
+| `tarefas.js` | **Tarefas**: lista única da equipe (responsável, prazo, status, projeto), por prazo, pessoa, projeto ou quadro |
+| `supabase/tarefas-v2.sql` | status e origem nas tarefas; os próximos passos dos leads viram tarefas (gatilho + migração repetível) |
 | `financeiro.js` | **Financeiro**: entradas, saídas, resultado do mês, a receber/a pagar, gráfico de 6 meses e planilha |
 | `metas.js` | **Metas** com progresso calculado pelo funil, contratos e financeiro |
 | `supabase/gestao.sql` | tabelas `tarefas`, `lancamentos`, `metas` e a função `equipe_lista` |
@@ -27,6 +28,15 @@ Site estático (sem build) publicado na Vercel. Banco, login e tempo real no Sup
 | `ligacoes.js` | aba **Ligação** no lead: anotações que salvam sozinhas e gravação do microfone |
 | `supabase/ligacoes.sql` | tabelas `ligacao_notas`, `gravacoes` e o bucket privado `ligacoes` (só a equipe) |
 | `supabase/biblia-seed.sql` | conteúdo inicial da Bíblia (não sobrescreve blocos já editados) |
+
+## Menu (5 seções)
+**Hoje** (`#inicio`) · **Tarefas** (`#tarefas`) · **Vendas**: Funil (`#funil`) e Roteiros (`#biblia`) · **Clientes**: Contratos (`#contratos`), Revisões (`#revisoes`) e Páginas (`#paginas`) · **Empresa**: Financeiro (`#financeiro`) e Metas (`#metas`). As telas de uma seção aparecem como abas no topo; os links antigos continuam abrindo a mesma tela. No celular, as 5 seções ficam numa barra fixa embaixo.
+
+## Tarefas (`supabase/tarefas-v2.sql`)
+- Uma lista só. Cada tarefa tem responsável, prazo, status (`a_fazer`, `fazendo`, `feito`), prioridade e o projeto: um lead (`lead_id`), um cliente (`contrato_id`) ou nenhum (interna).
+- O **próximo passo** do lead agora é a próxima tarefa aberta dele. Os agentes (prospecção, OpenBot) podem continuar gravando `nextStep`, `nextStepDate` e `nextStepResp` no lead: o gatilho `lead_passo_para_tarefa` cria ou atualiza a tarefa `origem = 'passo:<id do lead>'` (responsável pelo nome na tabela `equipe`). Um passo com texto novo reabre a tarefa.
+- Rode uma vez no SQL Editor do CRM; pode repetir sem duplicar. Antes de rodar, o CRM mostra os próximos passos antigos e um aviso; nada some.
+- Ficha do lead: abas **Resumo** (contato, etapa, quem cuida, tarefas do lead, histórico), **Ligação**, **Brief**, **Dados** e **Site e acesso**.
 
 ## Bíblia Comercial (`#biblia`)
 Cada bloco é uma linha da tabela `biblia` (`data`: `section`, `order`, `title`, `kind` fala/whatsapp/email/objecao/nota, `niche` vazio/solar/arquitetura/personal, `text`, `behind`, `tip`, `updatedBy`, `updatedAt`). As seções ficam em `biblia.js`; os textos (inclusive preços) ficam só no banco, atrás do login.

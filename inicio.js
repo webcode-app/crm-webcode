@@ -4,7 +4,7 @@
 const { esc, today, addDays, brl, brl0, fmtCurto, quando, mesNome, waLink } = window.crm;
 const $ = s => document.querySelector(s);
 const root = $("#inicio");
-let contratos = [], revisoes = [], loaded = false;
+let contratos = [], revisoes = [], loaded = false, quem = "eu";
 
 const css = document.createElement("style");
 css.textContent = `
@@ -23,6 +23,8 @@ css.textContent = `
 .agenda .a{display:flex;gap:6px;align-items:center}
 .agenda .a .btn,.agenda .a button{min-height:32px;padding:3px 10px;font-size:13px}
 .in-side{display:grid;gap:16px}
+.in-prox{font-size:14px;margin:14px 0 2px;color:var(--mute)}
+.in-h{display:flex;gap:8px;align-items:center}.in-h .seg button{min-height:32px;padding:3px 10px;font:500 13px "Red Hat Text",sans-serif}
 .money{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:-4px -2px 0}
 .money div{padding:8px 2px}
 .money b{display:block;font-size:1.3rem;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
@@ -50,10 +52,15 @@ function saudacao() {
 
 function agenda() {
   const t = today(), em7 = addDays(t, 7), me = crm.me, it = [];
-  const mine = x => !me?.id || x.responsavel === me.id || (!x.responsavel && x.criado_por === me.id);
-  for (const x of (crm.tarefas?.() || []).filter(x => !x.feito_em && x.vence_em && x.vence_em <= t && mine(x)))
-    it.push({ o: x.vence_em < t ? 0 : 2, k: x.vence_em < t ? "Atrasada" : "Tarefa", c: x.vence_em < t ? "late" : "", t: x.titulo, s: quando(x.vence_em) + (x.prioridade === "alta" ? " · prioridade alta" : ""), a: `<button data-go="tarefas">Abrir</button>` });
-  const follow = crm.leads.filter(l => l.nextStepDate && l.nextStepDate <= t && !["Fechado", "Perdido", "Sem resposta"].includes(l.stage) && l.priority !== "Descartar" && (!l.resp || l.resp === me?.nome))
+  const mine = x => quem === "todos" || !me?.id || x.responsavel === me.id || (!x.responsavel && x.criado_por === me.id);
+  const tks = (crm.tarefas?.() || []).filter(x => !x.feito_em && x.vence_em && x.vence_em <= t && mine(x));
+  for (const x of tks.slice(0, 12)) {
+    const l = x.lead_id && crm.leads.find(l => l.id === x.lead_id);
+    const quemFaz = quem === "todos" && x.responsavel ? crm.primeiro(crm.nomeDe(x.responsavel)) + " · " : "";
+    it.push({ o: x.vence_em < t ? 0 : 2, k: x.vence_em < t ? "Atrasada" : "Tarefa", c: x.vence_em < t ? "late" : "", t: x.titulo, s: quemFaz + (l ? l.name + " · " : "") + (x.vence_em < t ? "venceu " : "") + quando(x.vence_em) + (x.prioridade === "alta" ? " · prioridade alta" : ""), a: `<button class="pri" data-done="${esc(x.id)}">Concluir</button>${l ? `<button data-lead="${esc(l.id)}">Lead</button>` : ""}` });
+  }
+  if (tks.length > 12) it.push({ o: 2.5, k: "Tarefas", c: "info", t: `Mais ${tks.length - 12} tarefas para hoje ou atrasadas`, s: "", a: `<button data-go="tarefas">Ver todas</button>` });
+  const follow = crm.tarefasV2 ? [] : crm.leads.filter(l => l.nextStepDate && l.nextStepDate <= t && !["Fechado", "Perdido", "Sem resposta"].includes(l.stage) && l.priority !== "Descartar" && (quem === "todos" || (l.nextStepResp || l.resp || me?.nome) === me?.nome))
     .sort((a, b) => (a.priority || "Z").localeCompare(b.priority || "Z") || String(a.nextStepDate).localeCompare(String(b.nextStepDate)));
   if (follow.length > 5) it.push({ o: 3.5, k: "Funil", c: "info", t: `Mais ${follow.length - 5} próximos passos vencidos no funil`, s: "Os cartões com data vencida aparecem primeiro em cada coluna.", a: `<button data-go="funil">Ver funil</button>` });
   for (const l of follow.slice(0, 5))
@@ -71,11 +78,16 @@ function agenda() {
   for (const r of novas.slice(0, 4))
     it.push({ o: r.prioridade === "urgente" ? 1 : 4, k: r.prioridade === "urgente" ? "Urgente" : "Revisão", c: r.prioridade === "urgente" ? "late" : "info", t: `#${r.numero} ${r.titulo}`, s: `${r.cliente_nome || r.cliente_slug} · pedido ${quando(String(r.criado_em).slice(0, 10))}`, a: `<button data-go="revisoes">Abrir</button>` });
   if (novas.length > 4) it.push({ o: 4, k: "Revisão", c: "info", t: `Mais ${novas.length - 4} pedidos de revisão novos`, s: "", a: `<button data-go="revisoes">Ver fila</button>` });
-  const aEsperando = crm.leads.filter(l => l.priority === "A" && ["Coletado", "Site gerado"].includes(l.stage || "Coletado") && !l.nextStepDate);
+  const aEsperando = crm.leads.filter(l => l.priority === "A" && ["Coletado", "Site gerado"].includes(l.stage || "Coletado") && (crm.tarefasV2 ? !crm.proximaTarefa?.(l.id)?.vence_em : !l.nextStepDate));
   if (aEsperando.length) it.push({ o: 6, k: "Prospecção", c: "", t: `${aEsperando.length} ${aEsperando.length === 1 ? "lead A esperando" : "leads A esperando"} o primeiro contato`, s: aEsperando.slice(0, 3).map(l => l.name).join(", ") + (aEsperando.length > 3 ? "…" : ""), a: `<button data-go="funil">Ver funil</button>` });
   return it.sort((a, b) => a.o - b.o);
 }
 
+function proximas() {
+  const t = today(), me = crm.me;
+  return (crm.tarefas?.() || []).filter(x => !x.feito_em && x.vence_em && x.vence_em > t && (quem === "todos" || !me?.id || x.responsavel === me.id || (!x.responsavel && x.criado_por === me.id)))
+    .sort((a, b) => a.vence_em.localeCompare(b.vence_em)).slice(0, 5);
+}
 function draw() {
   if (root.hidden) return;
   $("#pgS").textContent = saudacao();
@@ -89,8 +101,8 @@ function draw() {
   const fmax = Math.max(1, funil[0][1]);
   root.innerHTML = `<div class="in-cols">
     <section class="panel" aria-label="Para hoje">
-      <h2>Para hoje <button class="ghost sm" data-nova>Nova tarefa</button></h2>
-      ${!loaded ? `<div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div>` : it.length ? `<ul class="agenda">${it.map(x => `<li><span class="k ${x.c}">${esc(x.k)}</span><div class="t">${esc(x.t)}${x.s ? `<small>${esc(x.s)}</small>` : ""}</div><div class="a">${x.a}</div></li>`).join("")}</ul>` : `<div class="feito"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg><div>Nada atrasado nem vencendo hoje. Bom momento para abordar novos leads ou planejar a semana em <a href="#tarefas">Tarefas</a>.</div></div>`}
+      <h2>Para hoje <span class="in-h"><span class="seg" role="group" aria-label="De quem"><button class="sm" data-quem="eu" aria-pressed="${quem === "eu"}">Minhas</button><button class="sm" data-quem="todos" aria-pressed="${quem === "todos"}">Equipe</button></span><button class="sm" data-nova>Nova tarefa</button></span></h2>
+      ${!loaded ? `<div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div>` : it.length ? `<ul class="agenda">${it.map(x => `<li><span class="k ${x.c}">${esc(x.k)}</span><div class="t">${esc(x.t)}${x.s ? `<small>${esc(x.s)}</small>` : ""}</div><div class="a">${x.a}</div></li>`).join("")}</ul>` : `<div class="feito"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg><div>Nada atrasado nem vencendo hoje${quem === "eu" ? " para você" : ""}.</div></div>${proximas().length ? `<h3 class="in-prox">Próximos dias</h3><ul class="agenda">${proximas().map(x => `<li><span class="k">${esc(quando(x.vence_em))}</span><div class="t">${esc(x.titulo)}<small>${esc([quem === "todos" ? crm.primeiro(crm.nomeDe(x.responsavel)) : "", crm.leads.find(l => l.id === x.lead_id)?.name || ""].filter(Boolean).join(" · "))}</small></div><div class="a"><button data-go="tarefas">Abrir</button></div></li>`).join("")}</ul>` : `<p class="note">Bom momento para abordar novos leads ou planejar a semana em <a href="#tarefas">Tarefas</a>.</p>`}`}
     </section>
     <div class="in-side">
       <section class="panel" aria-label="Dinheiro do mês">
@@ -132,6 +144,8 @@ root.addEventListener("click", e => {
   else if (b.dataset.lead) crm.openLead?.(b.dataset.lead);
   else if (b.dataset.ct) crm.openContrato?.(b.dataset.ct);
   else if (b.hasAttribute("data-nova")) crm.novaTarefa?.({});
+  else if (b.dataset.quem) { quem = b.dataset.quem; draw(); }
+  else if (b.dataset.done) { b.disabled = true; crm.statusTarefa?.(b.dataset.done, "feito"); }
 });
 window.addEventListener("crm:view", e => { if (e.detail === "inicio") { draw(); load(); } });
 for (const ev of ["crm:leads", "crm:tarefas", "crm:financas", "crm:metas", "crm:equipe"]) window.addEventListener(ev, () => { if (crm.view === "inicio") draw(); });
