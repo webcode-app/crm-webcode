@@ -25,6 +25,19 @@ const waLink = (num, text) => { let d = String(num || "").replace(/\D/g, ""); if
 const ig = v => { let t = String(v || "").trim(); if (!t) return ""; const m = t.match(/instagram\.com\/([^/?#\s]+)/i); if (m) t = m[1]; t = t.replace(/^@+/, ""); return /^(p|reel|reels|stories|explore)$/i.test(t) ? "" : t.replace(/[^\w.]/g, "").slice(0, 30); };
 const igLink = v => { const u = ig(v); return u ? "https://instagram.com/" + u : ""; };
 
+// Funil v2: 6 etapas-chave; os marcos antigos viram etiquetas. Mesma regra do supabase/funil-v2.sql,
+// aplicada também aqui para o CRM funcionar antes do SQL e com leads que agentes gravarem com nomes antigos.
+const ETAPAS = ["Novo", "Em contato", "Reunião", "Proposta", "Fechado", "Perdido"];
+const MARCOS = ["Site pronto", "Respondeu", "Viu o site", "Sem resposta"];
+const DE_PARA = { "Coletado": ["Novo"], "Site gerado": ["Novo", "Site pronto"], "Abordado": ["Em contato"], "Respondeu": ["Em contato", "Respondeu"], "Viu o site": ["Em contato", "Respondeu", "Viu o site"], "Reunião marcada": ["Reunião"], "Proposta enviada": ["Proposta"], "Sem resposta": ["Perdido", "Sem resposta"] };
+const normLead = l => {
+  const [stage, ...add] = DE_PARA[l.stage] || [l.stage || "Novo"];
+  const tags = Array.isArray(l.tags) ? [...l.tags] : [];
+  for (const t of add) if (!tags.includes(t)) tags.push(t);
+  if (/^https:\/\//.test(l.previewUrl || "") && !tags.includes("Site pronto")) tags.push("Site pronto");
+  return { ...l, stage, tags };
+};
+
 // Cada tela pertence a uma das 5 seções do menu. As telas da mesma seção aparecem como abas no topo.
 const VIEWS = {
   inicio: ["hoje", "Hoje", "Hoje", "O que pede atenção hoje e como a empresa está no mês."],
@@ -43,7 +56,7 @@ const viewOf = () => { const v = location.hash.slice(1).split("/")[0]; return VI
 
 let toastT;
 const crm = window.crm = {
-  esc, today, addDays, addMonths, brl, brl0, fmt, fmtCurto, mesNome, Mes, quando, waLink, ig, igLink,
+  esc, today, addDays, addMonths, brl, brl0, fmt, fmtCurto, mesNome, Mes, quando, waLink, ig, igLink, ETAPAS, MARCOS, normLead,
   sb: null, me: null, equipe: [], leads: [], view: viewOf(),
   nomeDe(uid) { return crm.equipe.find(e => e.user_id === uid)?.nome || ""; },
   primeiro(nome) { return String(nome || "").trim().split(/\s+/)[0] || ""; },
