@@ -123,7 +123,8 @@ function paneRender(){
   const wa=String(l.whatsapp||"").replace(/\D/g,""),maps=safeUrl(l.mapsUrl),prev=safeUrl(l.previewUrl),ig=window.crm.ig(l.instagram);
   const links=`<div class="links">${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener">Ficha no Maps</a>`:""}${wa?`<a href="${esc(window.crm.waLink(wa))}" target="_blank" rel="noopener">WhatsApp ${esc(l.whatsapp)}</a>`:""}${ig?`<a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>`:""}${prev?`<a href="${esc(prev)}" target="_blank" rel="noopener">Site pronto</a>`:""}${l.phone?`<span class="tag" style="padding:7px 12px">${esc(l.phone)}</span>`:""}</div>`;
   const lig=curTab===tabs.length-2;
-  $("#pBody").innerHTML=links+siteBloco(l)+(curTab===0?briefHtml(l):curTab===tabs.length-1?atividadeHtml(l):lig?(cur?`<div id="ligBox"></div>`:`<p class="note">Salve o lead primeiro para anotar e gravar ligações.</p>`):formHtml(FIELDS[curTab-1]));
+  $("#pBody").innerHTML=links+siteBloco(l)+(cur?`<div class="ct-sec" id="pacBox"></div>`:"")+(curTab===0?briefHtml(l):curTab===tabs.length-1?atividadeHtml(l):lig?(cur?`<div id="ligBox"></div>`:`<p class="note">Salve o lead primeiro para anotar e gravar ligações.</p>`):formHtml(FIELDS[curTab-1]));
+  if(cur&&window.painelAcessoUI)window.painelAcessoUI.montar($("#pacBox"),{tipo:"lead",id:cur.id,nome:cur.name||"",email:cur.email||"",sb:window.crm.sb,aoCriar:j=>{if(j.contrato_id&&cur)cur.contratoId=cur.contratoId||j.contrato_id}});
   if(lig&&cur)window.crm?.ligacoes?.mount($("#ligBox"),cur);else window.crm?.ligacoes?.sair();
   $("#pDel").style.display=cur?"":"none";
   $("#pDeal").style.display=cur?"":"none";
