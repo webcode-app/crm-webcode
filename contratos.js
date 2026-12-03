@@ -277,6 +277,7 @@ ${c.status === "suspenso" ? `<button class="pri" data-a="reativar">Liberar acess
 ${c.status !== "encerrado" ? `<button data-a="encerrar">Encerrar contrato</button>` : `<button data-a="reativar">Reabrir contrato</button>`}
 ${c.cliente_slug ? `<button data-a="sync">Reenviar ao painel</button><a href="${esc(PAINEL)}" target="_blank" rel="noopener">Abrir painel</a>` : ""}
 </div><p class="note">${c.cliente_slug ? `Painel <b>/${esc(c.cliente_slug)}</b>: ${s?.ok ? "sincronizado em " + new Date(s.em).toLocaleString("pt-BR") : s?.ok === false ? "erro na última sincronização" : "aguardando sincronização"}.` : "Sem painel vinculado: preencha o slug abaixo para o cliente ver o contrato."} Suspenso ou encerrado bloqueia o painel do cliente; o site continua no ar.</p></div>
+${c.cliente_slug ? `<div class="ct-sec"><h3>Site e acesso</h3><div class="ct-act"><button data-site="status">Ver situação</button><button data-site="copiar_link">Copiar link</button><button data-site="revelar">Mostrar senha</button><button class="pri" data-site="definir">Gerar senha nova</button></div><div id="ctSite" class="note" aria-live="polite"></div><p class="note">O site fica privado até o pagamento da implantação ser confirmado pelo Asaas. A senha aparece só aqui, para a equipe, e não é guardada. Gerar senha nova derruba o acesso de quem já entrou.</p></div>` : ""}
 <div class="ct-sec"><h3>Pagamentos</h3><table class="ct-pays"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th></th></tr></thead><tbody>${ps.map(p => {
     const late = !p.pago_em && p.vencimento < today();
     return `<tr class="${p.pago_em ? "paid" : late ? "late" : ""}"><td>${p.tipo === "setup" ? "Setup" : p.tipo === "mensalidade" ? "Mensalidade " + (p.parcela ?? "") : "Avulso"}</td><td>${fmt(p.vencimento)}</td><td>${brl(p.valor)}</td><td>${p.pago_em ? "Pago em " + fmt(p.pago_em) + (p.forma ? " · " + esc(p.forma) : "") : late ? "Atrasado" : "Em aberto"}${p.asaas_status ? `<br><span class="note">${esc(ASST[p.asaas_status] || p.asaas_status)}</span>` : ""}${!p.pago_em && p.asaas_link ? `<br><a href="${esc(p.asaas_link)}" target="_blank" rel="noopener">Link de pagamento</a> · <a href="${esc(waLink(c.whatsapp, `Oi, ${first}! Aqui é da WebCode 😊 Segue o link para pagar ${p.tipo === "setup" ? "a implantação" : "a mensalidade"} de ${brl(p.valor)} (vencimento ${fmt(p.vencimento)}) por Pix, boleto ou cartão: ${p.asaas_link}`))}" target="_blank" rel="noopener">enviar no WhatsApp</a>` : ""}</td><td style="white-space:nowrap">${p.pago_em ? `<button data-undo="${esc(p.id)}">Desfazer</button>` : `<input type="date" data-dt="${esc(p.id)}" value="${today()}" aria-label="Data do pagamento"> <button class="pri" data-pay="${esc(p.id)}">Confirmar</button>`}</td></tr>`;
@@ -318,6 +319,58 @@ async function save() {
   await run(() => sb.from("contratos").update(ch).eq("id", cur.id), "Salvo. O painel do cliente já foi avisado.");
 }
 
+// Acesso ao site do contrato (api/previa-acesso.js). A senha é texto (textContent): nunca vai a innerHTML.
+async function siteAcao(acao) {
+  if (!cur?.cliente_slug || busy) return;
+  if (acao === "definir" && !confirm(`Gerar uma senha nova para /${cur.cliente_slug}? Quem já entrou precisa usar a nova.`)) return;
+  const box = pane.querySelector("#ctSite");
+  if (box) box.textContent = "Consultando…";
+  busy = true;
+  try {
+    const { data } = await sb.auth.getSession();
+    const jwt = data?.session?.access_token;
+    if (!jwt) throw new Error("sessão expirou; entre de novo");
+    const r = await fetch("/api/previa-acesso", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + jwt },
+      body: JSON.stringify({ acao, contrato_id: cur.id }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erro || "não deu");
+    if (acao === "copiar_link") {
+      await navigator.clipboard?.writeText(j.link);
+      if (box) box.textContent = "Link copiado: " + j.link;
+    } else if (box) {
+      mostraSite(box, j, acao);
+    }
+  } catch (e) {
+    if (box) box.textContent = "Não foi: " + (e?.message || "erro");
+  } finally {
+    busy = false;
+  }
+}
+
+function mostraSite(box, j, acao) {
+  box.replaceChildren();
+  const linha = (texto) => { const p = document.createElement("div"); p.textContent = texto; box.appendChild(p); return p; };
+  if (acao === "status") linha(`Situação: ${j.modo === "publico" ? "pública" : "privada (com senha)"} · versão ${j.versao}`);
+  if (j.senha) {
+    const p = linha("Senha: ");
+    const code = document.createElement("code");
+    code.textContent = j.senha;
+    const b = document.createElement("button");
+    b.textContent = "Copiar senha";
+    b.onclick = () => navigator.clipboard?.writeText(j.senha);
+    p.append(code, " ", b);
+  }
+  if (j.link) {
+    const p = linha("Link: ");
+    const a = document.createElement("a");
+    a.href = j.link; a.target = "_blank"; a.rel = "noopener"; a.textContent = j.link;
+    p.appendChild(a);
+  }
+}
+
 pane.addEventListener("input", e => {
   const k = e.target.dataset.f; if (!k || !form) return;
   form[k] = e.target.value;
@@ -333,6 +386,7 @@ pane.addEventListener("click", e => {
   else if (t.dataset.a === "reativar") run(() => sb.from("contratos").update({ status: "ativo" }).eq("id", cur.id), "Acesso liberado.");
   else if (t.dataset.a === "encerrar") { if (confirm(`Encerrar o contrato de ${cur.cliente}? O painel do cliente fica bloqueado.`)) run(() => sb.from("contratos").update({ status: "encerrado" }).eq("id", cur.id), "Contrato encerrado."); }
   else if (t.dataset.a === "sync") run(() => sb.rpc("contrato_ressincronizar", { cid: cur.id }), "Reenviado. Confira em alguns segundos.");
+  else if (t.dataset.site) siteAcao(t.dataset.site);
   else if (t.dataset.a === "renovar") {
     const m = Number(form.renovar_meses), v = form.renovar_valor === "" ? null : Number(form.renovar_valor);
     if (!(m > 0)) { msg = "Informe os meses da renovação."; paneDraw(); return; }
