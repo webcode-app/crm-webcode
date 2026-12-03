@@ -7,7 +7,7 @@ const SITE={nenhum:"Sem site","so-instagram":"Só Instagram/Linktree",quebrado:"
 const FIELDS=[
  ["Dados",[["name","Nome do negócio","w"],["owner","Nome do dono"],["niche","Nicho"],["template","Template",["","solar","arquitetura","personal"]],["city","Cidade"],["state","UF"],["neighborhood","Bairro"],["address","Endereço","w"],["phone","Telefone"],["whatsapp","WhatsApp (só números)"],["instagram","Instagram (@perfil ou link)"],["category","Categoria no Google"],["mapsUrl","Link da ficha no Maps","w"]]],
  ["Qualificação",[["rating","Nota","n"],["reviewsCount","Nº de avaliações","n"],["lastReview","Avaliação mais recente"],["photosCount","Fotos na ficha","n"],["siteStatus","Situação do site",Object.keys(SITE)],["priority","Prioridade",["A","B","Descartar"]],["qualNotes","Por que essa prioridade","w t"]]],
- ["Abordagem",[["stage","Etapa do funil",STAGES],["resp","Responsável na equipe","resp"],["previewUrl","Link do site pronto","w"],["channel","Canal da 1ª abordagem",["","Ligação","WhatsApp","DM Instagram"]],["msgVersion","Versão da mensagem",["","A","B"]],["firstContactDate","Data da 1ª abordagem","d"],["nextStep","Próximo passo"],["nextStepDate","Data do próximo passo","d"],["objection","Objeção principal","w"],["notes","Observações","w t"]]]
+ ["Abordagem",[["previewUrl","Link do site pronto","w"],["channel","Canal da 1ª abordagem",["","Ligação","WhatsApp","DM Instagram"]],["msgVersion","Versão da mensagem",["","A","B"]],["firstContactDate","Data da 1ª abordagem","d"],["objection","Objeção principal","w"],["notes","Observações","w t"]]]
 ];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -18,7 +18,9 @@ const fmtD=d=>d?String(d).slice(8,10)+"/"+String(d).slice(5,7):"";
 const CLOSED=["Fechado","Perdido","Sem resposta"],LIMIT=24;
 let db=null,leads=[],runs=[],view="board",sort={k:"createdAt",d:-1},cur=null,curTab=0,draft={},delArm=false,open={};
 const eu=()=>window.crm?.me?.nome||"";
-const lateL=l=>l.nextStepDate&&l.nextStepDate<=today()&&!CLOSED.includes(l.stage);
+// Próximo passo do lead = a próxima tarefa aberta ligada a ele (Tarefas). Antes do tarefas-v2.sql, o campo antigo do lead.
+const passo=l=>{const t=window.crm?.tarefasV2?window.crm.proximaTarefa?.(l.id):null;if(t)return{txt:t.titulo,d:t.vence_em||"",quem:window.crm.primeiro(window.crm.nomeDe(t.responsavel)),st:window.crm.tarefaStatus(t)};if(window.crm?.tarefasV2)return null;return l.nextStep?{txt:l.nextStep,d:l.nextStepDate||"",quem:l.nextStepResp||""}:null};
+const lateL=l=>{const p=passo(l);return !!(p&&p.d&&p.d<=today()&&!CLOSED.includes(l.stage))};
 
 function filtered(){
   const q=$("#q").value.trim().toLowerCase(),n=$("#fNiche").value,c=$("#fCity").value,p=$("#fPri").value,r=$("#fResp").value;
@@ -33,7 +35,7 @@ function kpis(){
   const pct=(a,b)=>b?Math.round(a/b*100)+"% do passo anterior":"";
   const steps=[["Leads ativos",act.length,`${act.filter(l=>l.priority==="A").length} com prioridade A`],["Sites gerados",act.filter(l=>idx(l.stage)>=1).length,""],["Abordados",reached.length,""],["Responderam",answered.length,pct(answered.length,reached.length)],["Reuniões",meet.length,pct(meet.length,answered.length)],["Fechados",won.length,pct(won.length,meet.length),"hot"]];
   $("#flow").innerHTML=`<div class="flow" role="list" aria-label="Funil em números">${steps.map(([l,v,sub,c])=>`<div role="listitem" class="${c||""}"><b>${esc(v)}</b><span>${esc(l)}</span>${sub?`<em>${esc(sub)}</em>`:""}</div>`).join("")}</div>`;
-  window.crm?.count("cFunil",leads.filter(lateL).length);
+  window.crm?.count("cFunil",0);
 }
 function fillFilters(){
   const rs=$("#fResp"),rv=rs.value,eq=(window.crm?.equipe||[]).map(e=>e.nome);
@@ -44,23 +46,24 @@ function fillFilters(){
   }
 }
 function card(l){
-  const late=lateL(l);
-  return `<button class="card" draggable="true" data-id="${esc(l.id)}"><div class="n">${esc(l.name)}</div><div class="m">${esc(l.niche)} · ${esc([l.neighborhood,l.city].filter(Boolean).join(", "))}</div><div class="r"><span class="tag ${l.priority==="A"?"A":""}">${esc(l.priority||"?")}</span><span class="tag">${esc(fmtR(l.rating))}★ (${esc(l.reviewsCount??0)})</span>${l.nextStepDate?`<span class="tag ${late?"late":""}">${esc(fmtD(l.nextStepDate))} ${esc(l.nextStep||"")}</span>`:""}${l.resp?`<span class="tag">${esc(window.crm?.primeiro(l.resp)||l.resp)}</span>`:""}${window.crm?.ig(l.instagram)?`<span class="tag">@${esc(window.crm.ig(l.instagram))}</span>`:""}${l.brief?"":`<span class="tag">sem brief</span>`}</div></button>`;
+  const late=lateL(l),p=passo(l);
+  return `<button class="card" draggable="true" data-id="${esc(l.id)}"><div class="n">${esc(l.name)}</div><div class="m">${esc(l.niche)} · ${esc([l.neighborhood,l.city].filter(Boolean).join(", "))}</div><div class="r"><span class="tag ${l.priority==="A"?"A":""}">${esc(l.priority||"?")}</span><span class="tag">${esc(fmtR(l.rating))}★ (${esc(l.reviewsCount??0)})</span>${l.resp?`<span class="tag">${esc(window.crm?.primeiro(l.resp)||l.resp)}</span>`:""}</div>${p?`<div class="nx ${late?"late":""}"><b>${p.d?esc(late?"Venceu "+fmtD(p.d):fmtD(p.d)):"Sem prazo"}</b> ${esc(p.txt)}${p.quem?` · ${esc(p.quem)}`:""}</div>`:CLOSED.includes(l.stage)?"":`<div class="nx none">Sem próxima tarefa</div>`}</button>`;
 }
 function render(){
   kpis();
   const list=filtered();
-  $("#status").textContent=leads.length?`${list.length} de ${leads.length} leads`+(leads.some(lateL)?` · ${leads.filter(lateL).length} com próximo passo vencido`:""):"";
+  $("#status").textContent=leads.length?`${list.length} de ${leads.length} leads`+(leads.some(lateL)?` · ${leads.filter(lateL).length} com tarefa vencida`:""):"";
+  const nf=["#fNiche","#fCity","#fResp"].filter(id=>$(id).value).length+($("#fPri").value?1:0);$("#fBtn").textContent=nf?`Filtros (${nf})`:"Filtros";
   if(!leads.length){
     $("#leadsView").innerHTML=`<div class="empty"><h2 style="font-size:20px">Nenhum lead ainda</h2><p>Peça para o Claude: <code>prospectar leads de energia solar em Campinas</code>. O agente pesquisa no Google Maps, qualifica e cria cada oportunidade aqui com o brief do site. Você também pode cadastrar um lead à mão em <b>Novo lead</b>.</p></div>`;
   } else if(view==="board"){
     $("#leadsView").innerHTML=`<div class="board">${STAGES.map(s=>{const its=list.filter(l=>(l.stage||"Coletado")===s).sort((a,b)=>(lateL(b)-lateL(a))||(a.priority||"Z").localeCompare(b.priority||"Z")||(b.reviewsCount||0)-(a.reviewsCount||0));const shown=open[s]?its:its.slice(0,LIMIT);return `<div class="col ${CLOSED.includes(s)?"closed":""}" data-stage="${esc(s)}"><h3>${esc(s)} <span>${its.length}</span></h3>${shown.map(card).join("")}${its.length>shown.length?`<button class="more" data-more="${esc(s)}">Mostrar mais ${its.length-shown.length}</button>`:""}</div>`}).join("")}</div>`;
   } else {
-    const cols=[["name","Negócio"],["niche","Nicho"],["city","Cidade"],["rating","Nota"],["reviewsCount","Aval."],["siteStatus","Site"],["priority","Prior."],["stage","Etapa"],["resp","Resp."],["nextStepDate","Próx. passo"]];
+    const cols=[["name","Negócio"],["niche","Nicho"],["city","Cidade"],["rating","Nota"],["reviewsCount","Aval."],["siteStatus","Site"],["priority","Prior."],["stage","Etapa"],["resp","Resp."],["nextStepDate","Próxima tarefa"]];
     const s=[...list].sort((a,b)=>{const x=a[sort.k]??"",y=b[sort.k]??"";return (x>y?1:x<y?-1:0)*sort.d});
-    $("#leadsView").innerHTML=`<div class="tbl"><table class="stack"><thead><tr>${cols.map(([k,t])=>`<th data-k="${k}" aria-sort="${sort.k===k?(sort.d>0?"ascending":"descending"):"none"}">${t}${sort.k===k?(sort.d>0?" ↑":" ↓"):""}</th>`).join("")}</tr></thead><tbody>${s.map(l=>`<tr data-id="${esc(l.id)}"><td><b>${esc(l.name)}</b><br><span class="note">${esc(l.id)}${window.crm?.ig(l.instagram)?" · @"+esc(window.crm.ig(l.instagram)):""}</span></td><td>${esc(l.niche)}</td><td>${esc([l.neighborhood,l.city].filter(Boolean).join(", "))}</td><td class="num">${esc(fmtR(l.rating))}</td><td class="num">${esc(l.reviewsCount??"")}</td><td>${esc(SITE[l.siteStatus]||l.siteStatus||"")}</td><td>${esc(l.priority)}</td><td>${esc(l.stage)}</td><td>${esc(window.crm?.primeiro(l.resp)||"")}</td><td>${lateL(l)?`<span class="tag late">${esc(fmtD(l.nextStepDate))}</span>`:esc(fmtD(l.nextStepDate))} ${esc(l.nextStep||"")}</td></tr>`).join("")}</tbody></table></div>`;
+    $("#leadsView").innerHTML=`<div class="tbl"><table class="stack"><thead><tr>${cols.map(([k,t])=>`<th data-k="${k}" aria-sort="${sort.k===k?(sort.d>0?"ascending":"descending"):"none"}">${t}${sort.k===k?(sort.d>0?" ↑":" ↓"):""}</th>`).join("")}</tr></thead><tbody>${s.map(l=>`<tr data-id="${esc(l.id)}"><td><b>${esc(l.name)}</b><br><span class="note">${esc(l.id)}${window.crm?.ig(l.instagram)?" · @"+esc(window.crm.ig(l.instagram)):""}</span></td><td>${esc(l.niche)}</td><td>${esc([l.neighborhood,l.city].filter(Boolean).join(", "))}</td><td class="num">${esc(fmtR(l.rating))}</td><td class="num">${esc(l.reviewsCount??"")}</td><td>${esc(SITE[l.siteStatus]||l.siteStatus||"")}</td><td>${esc(l.priority)}</td><td>${esc(l.stage)}</td><td>${esc(window.crm?.primeiro(l.resp)||"")}</td><td>${(()=>{const p=passo(l);return p?`${lateL(l)?`<span class="tag late">${esc(fmtD(p.d))}</span>`:esc(fmtD(p.d))} ${esc(p.txt)}`:""})()}</td></tr>`).join("")}</tbody></table></div>`;
   }
-  $("#runs").innerHTML=runs.length?`<h2>Rodadas do agente de prospecção</h2><div class="tbl"><table class="stack"><thead><tr><th>Data</th><th>Busca</th><th class="num">Fichas vistas</th><th class="num">A</th><th class="num">B</th><th class="num">Descartados</th><th>Notas</th></tr></thead><tbody>${[...runs].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.niche)} · ${esc(r.city)}</td><td class="num">${esc(r.seen??"")}</td><td class="num">${esc(r.a??"")}</td><td class="num">${esc(r.b??"")}</td><td class="num">${esc(r.discarded??"")}</td><td>${esc(r.notes||"")}</td></tr>`).join("")}</tbody></table></div>`:"";
+  $("#runs").innerHTML=runs.length?`<details><summary>Rodadas do agente de prospecção (${runs.length})</summary><div class="tbl"><table class="stack"><thead><tr><th>Data</th><th>Busca</th><th class="num">Fichas vistas</th><th class="num">A</th><th class="num">B</th><th class="num">Descartados</th><th>Notas</th></tr></thead><tbody>${[...runs].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.niche)} · ${esc(r.city)}</td><td class="num">${esc(r.seen??"")}</td><td class="num">${esc(r.a??"")}</td><td class="num">${esc(r.b??"")}</td><td class="num">${esc(r.discarded??"")}</td><td>${esc(r.notes||"")}</td></tr>`).join("")}</tbody></table></div></details>`:"";
 }
 // ---- config -> arquivo .ts ----
 const ident=k=>/^[A-Za-z_$][\w$]*$/.test(k)?k:JSON.stringify(k);
@@ -111,35 +114,57 @@ function stageChange(l,stage,ch){
   if(stage==="Abordado"&&!l.firstContactDate)ch.firstContactDate=today();
   return ch;
 }
+// Ficha do lead: Resumo (o dia a dia), Ligação, Brief, Dados (tudo que se edita) e Site e acesso.
+const TABS=["Resumo","Ligação","Brief","Dados","Site e acesso"],T_RES=0,T_LIG=1,T_BRIEF=2,T_DADOS=3,T_SITE=4;
+function tarefasHtml(l){
+  const c=window.crm;if(!c?.tarefasV2&&!(c?.tarefas?.()||[]).length&&l.nextStep)return `<p class="note">Próximo passo: <b>${esc(l.nextStep)}</b>${l.nextStepDate?" · "+esc(fmtD(l.nextStepDate)):""}. Rode <b>supabase/tarefas-v2.sql</b> para ele virar tarefa.</p>`;
+  const ts=c?.tarefasDoLead?.(l.id)||[],ab=ts.filter(t=>!t.feito_em),fe=ts.filter(t=>t.feito_em).slice(-3).reverse(),t0=today();
+  const li=t=>`<li class="${t.feito_em?"done":""}"><input type="checkbox" data-tkdone="${esc(t.id)}" ${t.feito_em?"checked":""} aria-label="${t.feito_em?"Reabrir":"Concluir"}: ${esc(t.titulo)}"><span class="tt">${esc(t.titulo)}<small>${t.responsavel?esc(c.primeiro(c.nomeDe(t.responsavel))):"sem responsável"}${c.tarefaStatus(t)==="fazendo"?" · fazendo":""}</small></span><span class="wh ${!t.feito_em&&t.vence_em&&t.vence_em<t0?"late":""}">${t.vence_em?esc((!t.feito_em&&t.vence_em<t0?"venceu ":"")+window.crm.quando(t.vence_em)):""}</span></li>`;
+  const eq=(c?.equipe||[]).map(e=>`<option value="${esc(e.user_id)}" ${e.user_id===c.me?.id?"selected":""}>${esc(e.nome)}</option>`).join("");
+  return `<ul class="ld-tk">${ab.map(li).join("")||`<li class="note">Nenhuma tarefa aberta. Todo lead ativo deve ter uma próxima tarefa com data.</li>`}${fe.map(li).join("")}</ul>
+  <form class="ld-tkadd" id="ldTk"><input name="titulo" placeholder="Próxima tarefa (ex.: ligar sexta às 10h)" aria-label="Nova tarefa deste lead" required><select name="resp" aria-label="Quem faz"><option value="">Sem responsável</option>${eq}</select><input type="date" name="prazo" value="${esc(addD(today(),1))}" aria-label="Prazo"><button class="pri">Adicionar</button></form>`;
+}
+const addD=(iso,n)=>window.crm?.addDays?window.crm.addDays(iso,n):iso;
+function resumoHtml(l){
+  const eqs=[...new Set([...(window.crm?.equipe||[]).map(e=>e.nome),l.resp].filter(Boolean))];
+  return `<div class="ld-top"><label>Etapa<select id="pStage">${STAGES.map(s=>`<option ${s===(l.stage||"Coletado")?"selected":""}>${esc(s)}</option>`).join("")}</select></label><label>Quem cuida do lead<select id="pResp"><option value="">Ninguém ainda</option>${eqs.map(n=>`<option ${n===l.resp?"selected":""}>${esc(n)}</option>`).join("")}</select></label><label>Prioridade<select id="pPri">${["A","B","Descartar"].map(x=>`<option ${x===l.priority?"selected":""}>${x}</option>`).join("")}</select></label></div>
+  <section class="ld-sec"><h3>Tarefas</h3>${tarefasHtml(l)}</section>
+  <section class="ld-sec"><h3>Contatos e histórico</h3>${atividadeHtml(l)}</section>`;
+}
 function paneRender(){
   const l=draft;
   $("#pTitle").textContent=l.name||"Novo lead";
-  $("#pMeta").textContent=[l.id,l.niche,[l.neighborhood,l.city].filter(Boolean).join(", "),l.createdAt?"coletado "+fmtD(l.createdAt):""].filter(Boolean).join(" · ");
-  const tabs=["Brief do site",...FIELDS.map(f=>f[0]),"Ligação","Atividade"];
-  const owners=[...new Set([...(window.crm?.equipe||[]).map(e=>e.nome),l.nextStepResp].filter(Boolean))];
-  const lostSlug=(l.stage||"")==="Perdido"?slugLead(l):"";
-  $("#pTools").innerHTML=`<label>Etapa <select id="pStage">${STAGES.map(s=>`<option ${s===(l.stage||"Coletado")?"selected":""}>${esc(s)}</option>`).join("")}</select></label><label>Próximo passo <input id="pNext" value="${esc(l.nextStep||"")}" placeholder="ex.: ligar de novo" style="min-height:34px;padding:4px 8px;font-size:14px;width:170px"></label><input id="pNextD" type="date" value="${esc(l.nextStepDate||"")}" aria-label="Data do próximo passo" style="min-height:34px;padding:4px 8px;font-size:14px"><label>Responsável pelo próximo passo <select id="pNextR"><option value="">Sem responsável</option>${owners.map(n=>`<option ${n===l.nextStepResp?"selected":""}>${esc(n)}</option>`).join("")}</select></label>${cur?`<button class="sm" id="pTask">Criar tarefa</button>`:""}${lostSlug?`<button class="sm" id="pRemoveLost" data-slug="${esc(lostSlug)}">Remover página e painel</button>`:""}`;
-  $("#pTabs").innerHTML=tabs.map((t,i)=>`<button role="tab" aria-selected="${i===curTab}" data-t="${i}">${t}</button>`).join("");
+  $("#pMeta").textContent=[l.niche,[l.neighborhood,l.city].filter(Boolean).join(", "),l.createdAt?"coletado "+fmtD(l.createdAt):"",l.id].filter(Boolean).join(" · ");
+  $("#pTools").innerHTML="";$("#pTools").hidden=true;
+  $("#pTabs").innerHTML=(cur?TABS:["Dados"]).map((t,i)=>{const k=cur?i:T_DADOS;return `<button role="tab" aria-selected="${k===curTab}" data-t="${k}">${t}</button>`}).join("");
   const wa=String(l.whatsapp||"").replace(/\D/g,""),maps=safeUrl(l.mapsUrl),prev=safeUrl(l.previewUrl),ig=window.crm.ig(l.instagram);
-  const links=`<div class="links">${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener">Ficha no Maps</a>`:""}${wa?`<a href="${esc(window.crm.waLink(wa))}" target="_blank" rel="noopener">WhatsApp ${esc(l.whatsapp)}</a>`:""}${ig?`<a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>`:""}${prev?`<a href="${esc(prev)}" target="_blank" rel="noopener">Site pronto</a>`:""}${l.phone?`<span class="tag" style="padding:7px 12px">${esc(l.phone)}</span>`:""}</div>`;
-  const lig=curTab===tabs.length-2;
-  $("#pBody").innerHTML=links+siteBloco(l)+(curTab===0?briefHtml(l):curTab===tabs.length-1?atividadeHtml(l):lig?(cur?`<div id="ligBox"></div>`:`<p class="note">Salve o lead primeiro para anotar e gravar ligações.</p>`):formHtml(FIELDS[curTab-1]));
-  if(lig&&cur)window.crm?.ligacoes?.mount($("#ligBox"),cur);else window.crm?.ligacoes?.sair();
+  const links=`<div class="links">${wa?`<a class="wa" href="${esc(window.crm.waLink(wa))}" target="_blank" rel="noopener">WhatsApp</a>`:""}${l.phone?`<a href="tel:${esc(String(l.phone).replace(/[^\d+]/g,""))}">Ligar ${esc(l.phone)}</a>`:""}${prev?`<a href="${esc(prev)}" target="_blank" rel="noopener">Ver site</a>`:""}${ig?`<a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>`:""}${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener">Google Maps</a>`:""}</div>`;
+  const lostSlug=(l.stage||"")==="Perdido"?slugLead(l):"";
+  let body="";
+  if(curTab===T_RES)body=links+resumoHtml(l);
+  else if(curTab===T_LIG)body=cur?`<div id="ligBox"></div>`:`<p class="note">Salve o lead primeiro para anotar e gravar ligações.</p>`;
+  else if(curTab===T_BRIEF)body=briefHtml(l);
+  else if(curTab===T_SITE)body=siteBloco(l)+(lostSlug?`<div class="ct-sec"><h3>Lead perdido</h3><p class="note">Bloqueia o site e o painel deste lead. Não apaga nada e pode ser desfeito em Clientes > Páginas.</p><button id="pRemoveLost" data-slug="${esc(lostSlug)}">Remover página e painel</button></div>`:"");
+  else body=FIELDS.map(f=>`<h3 class="ld-h">${esc(f[0])}</h3>${formHtml(f)}`).join("");
+  $("#pBody").innerHTML=body;
+  if(curTab===T_LIG&&cur)window.crm?.ligacoes?.mount($("#ligBox"),cur);else window.crm?.ligacoes?.sair();
   $("#pDel").style.display=cur?"":"none";
   $("#pDeal").style.display=cur?"":"none";
+  $("#pSave").style.display=curTab===T_DADOS?"":"none";
   $("#pDeal").textContent=l.contratoId?"Ver contrato":"Fechar negócio";
-  $("#pDel").textContent=delArm?"Confirmar exclusão":"Excluir";
+  $("#pDeal").className=l.contratoId?"":"pri-out";
+  $("#pDel").textContent=delArm?"Confirmar exclusão":"Excluir lead";
 }
 function openLead(id,aba){
   const l=leads.find(x=>x.id===id);
   cur=l||null;draft=l?structuredClone(l):{stage:"Coletado",priority:"A",siteStatus:"nenhum",source:"manual"};
-  curTab=l?(aba==="ligacao"?FIELDS.length+1:l.brief||l.config?0:1):1;delArm=false;$("#pMsg").textContent="";
+  curTab=l?(aba==="ligacao"?T_LIG:T_RES):T_DADOS;delArm=false;$("#pMsg").textContent="";
   paneRender();$("#pane").classList.add("on");$("#ov").classList.add("on");$("#pane").setAttribute("aria-hidden","false");$("#pClose").focus();
 }
 function closePane(){window.crm?.ligacoes?.sair();$("#pane").classList.remove("on");$("#ov").classList.remove("on");$("#pane").setAttribute("aria-hidden","true");cur=null}
 async function save(){
   if(!db){$("#pMsg").textContent="Sem conexão com o banco.";return}
-  if(!draft.name){$("#pMsg").textContent="Preencha o nome do negócio.";curTab=1;paneRender();return}
+  if(!draft.name){$("#pMsg").textContent="Preencha o nome do negócio.";curTab=T_DADOS;paneRender();return}
   const msg=$("#pMsg");msg.textContent="Salvando…";
   try{
     if(cur){
@@ -153,7 +178,7 @@ async function save(){
       draft.id=id;draft.createdAt=today();draft.updatedAt=new Date().toISOString();draft.resp=draft.resp||eu();draft.etapas={[draft.stage||"Coletado"]:today()};draft.historico=[logEntry("Criado","Lead cadastrado à mão")];
       await db.doc("leads/"+id).set(draft);
     }
-    msg.textContent="Salvo.";cur=structuredClone(draft);if(!leads.some(x=>x.id===cur.id))paneRender();
+    msg.textContent="Salvo.";const novo=!leads.some(x=>x.id===draft.id);cur=structuredClone(draft);if(novo){curTab=T_RES;paneRender()}
   }catch(e){msg.textContent=e?.code==="invalid_argument"?"Você não tem permissão para editar.":"Não salvou ("+(e?.code||"erro")+"). Tente de novo."}
 }
 async function moveStage(id,stage){
@@ -166,7 +191,7 @@ async function moveStage(id,stage){
 let siteBusy=false;
 function siteBloco(l){
   if(!cur)return "";
-  return `<div class="ct-sec"><h3>Site e acesso</h3><div class="ct-act"><button data-lsite="status">Ver situação</button><button data-lsite="copiar_link">Copiar link</button><button data-lsite="revelar">Mostrar senha</button></div><div class="ct-act"><input id="lsiteNova" type="text" autocomplete="off" spellcheck="false" maxlength="${SENHA_MAX}" placeholder="Nova senha (${SENHA_MIN} a ${SENHA_MAX} caracteres)" aria-label="Nova senha do site"><button class="pri" data-lsite="definir">Definir senha</button></div><div id="lsiteBox" class="note" aria-live="polite"></div><p class="note">O site fica privado até o pagamento da implantação ser confirmado pelo Asaas. A senha aparece só aqui, para a equipe, e não é guardada. Definir uma senha nova derruba o acesso de quem já entrou: a senha anterior deixa de funcionar.</p></div>`;
+  return `<div class="ct-sec"><div class="ct-act"><button data-lsite="status">Ver situação</button><button data-lsite="copiar_link">Copiar link</button><button data-lsite="revelar">Mostrar senha</button></div><div class="ct-act"><input id="lsiteNova" type="text" autocomplete="off" spellcheck="false" maxlength="${SENHA_MAX}" placeholder="Nova senha (${SENHA_MIN} a ${SENHA_MAX} caracteres)" aria-label="Nova senha do site"><button class="pri" data-lsite="definir">Definir senha</button></div><div id="lsiteBox" class="note" aria-live="polite"></div><p class="note">O site fica privado até o pagamento da implantação ser confirmado pelo Asaas. A senha aparece só aqui, para a equipe, e não é guardada. Definir uma senha nova derruba o acesso de quem já entrou: a senha anterior deixa de funcionar.</p></div>`;
 }
 // Mesmas regras do servidor (api/previa-acesso.js e sites-webcode): 8 a 64 caracteres, sem espaço nas pontas.
 const SENHA_MIN=8,SENHA_MAX=64;
@@ -216,13 +241,23 @@ $("#leadsView").addEventListener("dragleave",e=>{const c=e.target.closest(".col"
 $("#leadsView").addEventListener("drop",e=>{const c=e.target.closest(".col");if(!c)return;e.preventDefault();c.classList.remove("drop");moveStage(e.dataTransfer.getData("text/plain"),c.dataset.stage)});
 $("#ov").onclick=closePane;$("#pClose").onclick=closePane;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#pane").classList.contains("on"))closePane()});
-$("#pTools").addEventListener("change",async e=>{
-  if(!cur){if(e.target.id==="pStage")draft.stage=e.target.value;if(e.target.id==="pNextD")draft.nextStepDate=e.target.value;return}
-  if(e.target.id==="pStage"){await moveStage(cur.id,e.target.value);return}
-  if(e.target.id==="pNext"||e.target.id==="pNextD"||e.target.id==="pNextR"){const ch={nextStep:$("#pNext").value.trim(),nextStepDate:$("#pNextD").value,nextStepResp:$("#pNextR").value||null,updatedAt:new Date().toISOString()};if(!cur){Object.assign(draft,ch);return}try{await db.doc("leads/"+cur.id).update(ch);Object.assign(cur,ch);Object.assign(draft,ch);window.crm?.toast("Próximo passo salvo.")}catch(err){$("#pMsg").textContent="Não salvou ("+(err?.code||"erro")+")."}}
+async function mudarLead(ch,ok){if(!cur||!db)return;try{await db.doc("leads/"+cur.id).update({...ch,updatedAt:new Date().toISOString()});Object.assign(cur,ch);Object.assign(draft,ch);window.crm?.toast(ok)}catch(err){$("#pMsg").textContent="Não salvou ("+(err?.code||"erro")+")."}}
+$("#pBody").addEventListener("change",async e=>{
+  const id=e.target.id;
+  if(!cur){if(id==="pStage")draft.stage=e.target.value;return}
+  if(id==="pStage"){await moveStage(cur.id,e.target.value);return}
+  if(id==="pResp"){await mudarLead({resp:e.target.value||null},"Responsável pelo lead salvo.");return}
+  if(id==="pPri"){await mudarLead({priority:e.target.value},"Prioridade salva.");return}
+  if(e.target.dataset.tkdone){e.target.disabled=true;await window.crm?.statusTarefa?.(e.target.dataset.tkdone,e.target.checked?"feito":"a_fazer");paneRender()}
 });
-$("#pTools").addEventListener("input",e=>{if(!cur&&e.target.id==="pNext")draft.nextStep=e.target.value});
-$("#pTools").addEventListener("click",async e=>{if(e.target.id==="pTask"&&cur){const l=cur,nome=l.nextStepResp===undefined||l.nextStepResp===null?window.crm?.sugestaoProximoPasso?.(l.nextStep):l.nextStepResp,responsavel=window.crm?.equipe.find(x=>x.nome===nome)?.user_id||null;closePane();window.crm?.novaTarefa?.({lead_id:l.id,responsavel,titulo:(l.nextStep||"Falar com")+" · "+l.name,vence_em:l.nextStepDate||today()});return}if(e.target.id==="pRemoveLost"&&cur){const slug=e.target.dataset.slug,{data,error:lookupError}=await window.crm.sb.from("paginas_cache").select("slug").eq("slug",slug).maybeSingle();if(lookupError||!data){window.crm.toast(lookupError?"Não foi possível verificar o cadastro do painel.":"Não há cadastro sincronizado no painel para remover.");return}if(!window.confirm(`Remover a página e o painel de ${cur.name}? O site e o acesso dos membros serão bloqueados; nenhum dado, contrato ou arquivo será apagado. A remoção é reversível. O sistema recusa clientes com contrato.`))return;const {error}=await window.crm.sb.rpc("paginas_mudar_status",{p_slug:slug,p_status:"removido"});if(error){window.crm.toast("Não foi possível enviar a remoção: "+(error.message||error.code));return}window.crm.toast("Pedido de remoção reversível enviado.")}});
+$("#pBody").addEventListener("click",async e=>{if(e.target.id==="pRemoveLost"&&cur){const slug=e.target.dataset.slug,{data,error:lookupError}=await window.crm.sb.from("paginas_cache").select("slug").eq("slug",slug).maybeSingle();if(lookupError||!data){window.crm.toast(lookupError?"Não foi possível verificar o cadastro do painel.":"Não há cadastro sincronizado no painel para remover.");return}if(!window.confirm(`Remover a página e o painel de ${cur.name}? O site e o acesso dos membros serão bloqueados; nenhum dado, contrato ou arquivo será apagado. A remoção é reversível. O sistema recusa clientes com contrato.`))return;const {error}=await window.crm.sb.rpc("paginas_mudar_status",{p_slug:slug,p_status:"removido"});if(error){window.crm.toast("Não foi possível enviar a remoção: "+(error.message||error.code));return}window.crm.toast("Pedido de remoção reversível enviado.")}});
+$("#pBody").addEventListener("submit",async e=>{
+  if(e.target.id!=="ldTk")return;e.preventDefault();if(!cur)return;
+  const f=new FormData(e.target),titulo=String(f.get("titulo")||"").trim();if(!titulo)return;
+  e.target.querySelector("button").disabled=true;
+  const ok=await window.crm?.criarTarefa?.({titulo,responsavel:f.get("resp")||null,vence_em:f.get("prazo")||null,lead_id:cur.id,contrato_id:cur.contratoId||null});
+  if(ok){paneRender();$("#ldTk [name=titulo]")?.focus()}else e.target.querySelector("button").disabled=false;
+});
 $("#pBody").addEventListener("submit",async e=>{
   if(e.target.id!=="logF")return;e.preventDefault();
   const t=$("#logT").value.trim();if(!t||!cur)return;
@@ -246,6 +281,8 @@ window.crm&&(window.crm.ligacaoNoHistorico=async(id,texto)=>{
   try{await db.doc("leads/"+id).update(ch);Object.assign(l,ch);if(cur&&cur.id===id){const igual=JSON.stringify(draft)===JSON.stringify(cur);Object.assign(cur,ch);if(igual)Object.assign(draft,ch);else{draft.historico=ch.historico;if(ch.firstContactDate)draft.firstContactDate=ch.firstContactDate}}}catch{}
 });
 window.addEventListener("crm:equipe",()=>{fillFilters();render()});
+window.addEventListener("crm:tarefas",()=>{render();if(cur&&curTab===T_RES&&$("#pane").classList.contains("on")&&!$("#pBody").contains(document.activeElement))paneRender()});
+$("#fBtn").onclick=()=>{const r=$("#fRow"),on=r.hidden;r.hidden=!on;$("#fBtn").setAttribute("aria-expanded",String(on))};
 render();
 // ---- banco ----
 (async()=>{

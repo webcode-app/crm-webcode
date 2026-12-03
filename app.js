@@ -1,4 +1,5 @@
 // Base da gestão WebCode: navegação, equipe, quem está logado e utilidades usadas pelos módulos.
+// Menu: Hoje, Tarefas, Vendas (Funil, Roteiros), Clientes (Contratos, Revisões, Páginas), Empresa (Financeiro, Metas).
 // Cada módulo (funil.js, inicio.js, tarefas.js, financeiro.js, metas.js, biblia.js, contratos.js, revisoes.js)
 // desenha dentro do seu <main data-view> e escuta "crm:view" para saber quando aparece.
 (() => {
@@ -24,17 +25,20 @@ const waLink = (num, text) => { let d = String(num || "").replace(/\D/g, ""); if
 const ig = v => { let t = String(v || "").trim(); if (!t) return ""; const m = t.match(/instagram\.com\/([^/?#\s]+)/i); if (m) t = m[1]; t = t.replace(/^@+/, ""); return /^(p|reel|reels|stories|explore)$/i.test(t) ? "" : t.replace(/[^\w.]/g, "").slice(0, 30); };
 const igLink = v => { const u = ig(v); return u ? "https://instagram.com/" + u : ""; };
 
+// Cada tela pertence a uma das 5 seções do menu. As telas da mesma seção aparecem como abas no topo.
 const VIEWS = {
-  inicio: ["Início", "O que pede atenção hoje e como a empresa está no mês."],
-  funil: ["Funil de vendas", "Leads do Google Maps, do primeiro contato ao fechamento."],
-  tarefas: ["Tarefas", "O que cada um da equipe precisa fazer, com prazo."],
-  biblia: ["Bíblia comercial", "Roteiros, mensagens e respostas às objeções, prontos para copiar."],
-  contratos: ["Contratos", "Clientes fechados, mensalidades, renovação e acesso ao painel."],
-  revisoes: ["Revisões", "Pedidos de ajuste que os clientes fazem no painel e os créditos de cada um."],
-    paginas: ["Páginas criadas", "Páginas dos leads ativos, acessos e estado do projeto."],
-  financeiro: ["Financeiro", "Entradas, saídas e o resultado de cada mês."],
-  metas: ["Metas", "Objetivos da equipe com o progresso calculado pelos dados do CRM."]
+  inicio: ["hoje", "Hoje", "Hoje", "O que pede atenção hoje e como a empresa está no mês."],
+  tarefas: ["tarefas", "Tarefas", "Tarefas", "Tudo o que a equipe precisa fazer, de quem é, até quando e de qual projeto."],
+  funil: ["vendas", "Funil", "Vendas", "Leads do primeiro contato ao fechamento. Arraste o cartão para mudar de etapa."],
+  biblia: ["vendas", "Roteiros", "Vendas", "Roteiros, mensagens e respostas às objeções, prontos para copiar."],
+  contratos: ["clientes", "Contratos", "Clientes", "Clientes fechados, mensalidades, renovação e acesso ao painel."],
+  revisoes: ["clientes", "Revisões", "Clientes", "Pedidos de ajuste que os clientes fazem no painel e os créditos de cada um."],
+  paginas: ["clientes", "Páginas", "Clientes", "Sites criados para os leads, acessos e estado de cada projeto."],
+  financeiro: ["empresa", "Financeiro", "Empresa", "Entradas, saídas e o resultado de cada mês."],
+  metas: ["empresa", "Metas", "Empresa", "Objetivos da equipe com o progresso calculado pelos dados do CRM."]
 };
+const COUNT_VIEW = { cTarefas: "tarefas", cContratos: "contratos", cRevisoes: "revisoes", cFunil: "funil" };
+const counts = {};
 const viewOf = () => { const v = location.hash.slice(1).split("/")[0]; return VIEWS[v] ? v : "inicio"; };
 
 let toastT;
@@ -44,19 +48,31 @@ const crm = window.crm = {
   nomeDe(uid) { return crm.equipe.find(e => e.user_id === uid)?.nome || ""; },
   primeiro(nome) { return String(nome || "").trim().split(/\s+/)[0] || ""; },
   toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3200); },
-  count(id, n) { const el = document.getElementById(id); if (el) el.textContent = n ? String(n) : ""; },
+  count(id, n) { counts[COUNT_VIEW[id] || id] = n || 0; pintarContagens(); },
   go(hash) { if (location.hash === "#" + hash) window.dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = hash; },
   semTabela(error) { return error && (error.code === "42P01" || error.code === "PGRST205" || /does not exist|schema cache/i.test(error.message || "")); },
   pedirSql: arquivo => `<div class="warnbox">Esta parte ainda não foi ligada no banco. Rode <b>supabase/${esc(arquivo)}</b> no SQL Editor do Supabase do CRM e recarregue a página.</div>`
 };
 
+function pintarContagens() {
+  const porGrupo = {};
+  for (const [v, n] of Object.entries(counts)) if (VIEWS[v]) porGrupo[VIEWS[v][0]] = (porGrupo[VIEWS[v][0]] || 0) + n;
+  document.querySelectorAll("#nav [data-c]").forEach(el => { const n = porGrupo[el.dataset.c]; el.textContent = n ? String(n) : ""; });
+  document.querySelectorAll("#sub [data-c]").forEach(el => { const n = counts[el.dataset.c]; el.textContent = n ? String(n) : ""; });
+}
+
 function route() {
   const v = crm.view = viewOf();
+  const [g, aba, secao, sub] = VIEWS[v];
   document.querySelectorAll("main[data-view]").forEach(m => { m.hidden = m.dataset.view !== v; });
-  document.querySelectorAll("#nav a").forEach(a => a.setAttribute("aria-current", a.dataset.v === v ? "page" : "false"));
-  const [t, s] = VIEWS[v];
-  $("#pgT").textContent = t; $("#pgS").textContent = s;
-  document.title = t + " · WebCode";
+  document.querySelectorAll("#nav a").forEach(a => a.setAttribute("aria-current", a.dataset.g === g ? "page" : "false"));
+  const irmas = Object.entries(VIEWS).filter(([, x]) => x[0] === g);
+  const nav = $("#sub");
+  nav.hidden = irmas.length < 2;
+  nav.innerHTML = irmas.map(([k, x]) => `<a href="#${k}" aria-current="${k === v ? "page" : "false"}">${esc(x[1])}<b class="count" data-c="${k}"></b></a>`).join("");
+  $("#pgT").textContent = secao; $("#pgS").textContent = sub; $("#pgA").innerHTML = "";
+  document.title = (irmas.length > 1 ? aba + " · " : "") + secao + " · WebCode";
+  pintarContagens();
   window.dispatchEvent(new CustomEvent("crm:view", { detail: v }));
   // O hash tem o mesmo nome do <main>; sem isto o navegador rola até ele e esconde o título da página.
   if (!location.hash.includes("/")) requestAnimationFrame(() => scrollTo(0, 0));
