@@ -16,15 +16,26 @@ const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOff
 const fmtR=r=>r==null||r===""?"":Number(r).toFixed(1).replace(".",",");
 const fmtD=d=>d?String(d).slice(8,10)+"/"+String(d).slice(5,7):"";
 const CLOSED=["Fechado","Perdido","Sem resposta"],LIMIT=24;
-let db=null,leads=[],runs=[],view="board",sort={k:"createdAt",d:-1},cur=null,curTab=0,draft={},delArm=false,open={};
+let db=null,leads=[],runs=[],view="board",sort={k:"createdAt",d:-1},cur=null,curTab=0,draft={},delArm=false,open={},foco="",abertas={};
 const eu=()=>window.crm?.me?.nome||"";
 // Próximo passo do lead = a próxima tarefa aberta ligada a ele (Tarefas). Antes do tarefas-v2.sql, o campo antigo do lead.
 const passo=l=>{const t=window.crm?.tarefasV2?window.crm.proximaTarefa?.(l.id):null;if(t)return{txt:t.titulo,d:t.vence_em||"",quem:window.crm.primeiro(window.crm.nomeDe(t.responsavel)),st:window.crm.tarefaStatus(t)};if(window.crm?.tarefasV2)return null;return l.nextStep?{txt:l.nextStep,d:l.nextStepDate||"",quem:l.nextStepResp||""}:null};
 const lateL=l=>{const p=passo(l);return !!(p&&p.d&&p.d<=today()&&!CLOSED.includes(l.stage))};
 
+// ---- foco do vendedor: quem ligar hoje e quem está parado ----
+const PARADO=7;
+const diasDesde=iso=>iso?Math.floor((new Date(today()+"T12:00Z")-new Date(String(iso).slice(0,10)+"T12:00Z"))/864e5):null;
+function ultimoMov(l){const ds=[l.createdAt,...Object.values(l.etapas||{}),...(l.historico||[]).map(h=>h.em)].filter(Boolean).map(d=>String(d).slice(0,10)).sort();return ds[ds.length-1]||""}
+const ativo=l=>!CLOSED.includes(l.stage)&&l.priority!=="Descartar";
+const paradoL=l=>{if(!ativo(l)||(l.stage||"Coletado")==="Coletado")return 0;const d=diasDesde(ultimoMov(l));return d!=null&&d>=PARADO?d:0};
+const FOCOS={hoje:["Para hoje",l=>{const p=passo(l);return ativo(l)&&p&&p.d===today()}],atrasados:["Atrasados",l=>ativo(l)&&lateL(l)&&passo(l).d<today()],parados:[`Parados há ${PARADO}+ dias`,l=>paradoL(l)>0],semtarefa:["Sem próxima tarefa",l=>ativo(l)&&!passo(l)],a:["Só prioridade A",l=>l.priority==="A"]};
+function focoBar(base){
+  $("#foco").innerHTML=`<button type="button" class="fchip" data-foco="" aria-pressed="${!foco}">Todos <span>${base.length}</span></button>`+Object.entries(FOCOS).map(([k,[t,fn]])=>{const n=base.filter(fn).length;return `<button type="button" class="fchip ${k==="atrasados"&&n?"hot":""}" data-foco="${k}" aria-pressed="${foco===k}">${esc(t)} <span>${n}</span></button>`}).join("");
+}
 function filtered(){
   const q=$("#q").value.trim().toLowerCase(),n=$("#fNiche").value,c=$("#fCity").value,p=$("#fPri").value,r=$("#fResp").value;
-  return leads.filter(l=>(!n||l.niche===n)&&(!c||l.city===c)&&(!r||(r==="-"?!l.resp:l.resp===r))&&(p==="*"||(p===""?l.priority!=="Descartar":l.priority===p))&&(!q||[l.name,l.city,l.neighborhood,l.phone,l.whatsapp,l.owner,l.id,l.instagram].join(" ").toLowerCase().includes(q)));
+  const fx=foco&&FOCOS[foco]?FOCOS[foco][1]:()=>true;
+  return leads.filter(l=>fx(l)&&(!n||l.niche===n)&&(!c||l.city===c)&&(!r||(r==="-"?!l.resp:l.resp===r))&&(p==="*"||(p===""?l.priority!=="Descartar":l.priority===p))&&(!q||[l.name,l.city,l.neighborhood,l.phone,l.whatsapp,l.owner,l.id,l.instagram].join(" ").toLowerCase().includes(q)));
 }
 function kpis(){
   const act=leads.filter(l=>l.priority!=="Descartar"),idx=s=>STAGES.indexOf(s);
@@ -45,19 +56,33 @@ function fillFilters(){
     el.innerHTML=`<option value="">${label}</option>`+opts.map(o=>`<option ${o===v?"selected":""}>${esc(o)}</option>`).join("");
   }
 }
+const ICO={wa:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5A11 11 0 0 0 3.3 17.1L2 22l5-1.3A11 11 0 0 0 20.5 3.5ZM12 20.1a9 9 0 0 1-4.6-1.3l-.3-.2-3 .8.8-2.9-.2-.3A9.1 9.1 0 1 1 12 20.1Zm5-6.8c-.3-.1-1.6-.8-1.9-.9s-.4-.1-.6.1-.7.9-.9 1.1-.3.2-.6.1a7.4 7.4 0 0 1-3.7-3.2c-.3-.5.3-.5.8-1.6a.5.5 0 0 0 0-.5L9.3 6.7c-.2-.6-.5-.5-.6-.5h-.6a1 1 0 0 0-.8.4 3.3 3.3 0 0 0-1 2.4 5.8 5.8 0 0 0 1.2 3.1 13.2 13.2 0 0 0 5.1 4.5c1.9.8 2.6.9 3.6.7a3 3 0 0 0 2-1.4 2.4 2.4 0 0 0 .2-1.4c-.1-.1-.3-.2-.6-.3Z" fill="currentColor"/></svg>`,tel:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`};
+const nichoCurto=n=>String(n||"").replace(/ e móveis planejados$/i,"").replace(/ e interiores$/i,"").replace(/^Energia solar$/i,"Solar");
+// Cartão do funil: só o que o vendedor precisa para agir. O resto (nota, avaliações, Instagram, bairro) fica na ficha.
 function card(l){
-  const late=lateL(l),p=passo(l);
-  return `<button class="card" draggable="true" data-id="${esc(l.id)}"><div class="n">${esc(l.name)}</div><div class="m">${esc(l.niche)} · ${esc([l.neighborhood,l.city].filter(Boolean).join(", "))}</div><div class="r"><span class="tag ${l.priority==="A"?"A":""}">${esc(l.priority||"?")}</span><span class="tag">${esc(fmtR(l.rating))}★ (${esc(l.reviewsCount??0)})</span>${l.resp?`<span class="tag">${esc(window.crm?.primeiro(l.resp)||l.resp)}</span>`:""}</div>${p?`<div class="nx ${late?"late":""}"><b>${p.d?esc(late?"Venceu "+fmtD(p.d):fmtD(p.d)):"Sem prazo"}</b> ${esc(p.txt)}${p.quem?` · ${esc(p.quem)}`:""}</div>`:CLOSED.includes(l.stage)?"":`<div class="nx none">Sem próxima tarefa</div>`}</button>`;
+  const late=lateL(l),p=passo(l),par=paradoL(l),wa=String(l.whatsapp||"").replace(/\D/g,""),tel=String(l.phone||"").replace(/[^\d+]/g,"");
+  const resp=l.resp?window.crm?.primeiro(l.resp)||l.resp:"";
+  const hoje=p&&p.d===today();
+  const quando=!p?"":!p.d?"Sem prazo":late&&!hoje?"Venceu "+fmtD(p.d):hoje?"Hoje":fmtD(p.d);
+  return `<div class="card ${late&&!hoje?"is-late":hoje?"is-hoje":""}" role="button" tabindex="0" draggable="true" data-id="${esc(l.id)}" aria-label="${esc(l.name)}">
+    <div class="c-h"><span class="n">${esc(l.name)}</span>${l.priority==="A"?`<span class="pri" title="Prioridade A">A</span>`:""}</div>
+    <div class="m">${esc([nichoCurto(l.niche),l.city].filter(Boolean).join(" · "))}</div>
+    ${p?`<div class="nx"><span class="d">${esc(quando)}</span><span class="tx">${esc(p.quem&&p.txt.toLowerCase().startsWith(p.quem.toLowerCase()+":")?p.txt.slice(p.quem.length+1).trim().replace(/^./,c=>c.toUpperCase()):p.txt)}${p.quem&&p.quem!==resp?` <i>· ${esc(p.quem)}</i>`:""}</span></div>`:ativo(l)?`<div class="nx none"><span class="d">Sem próxima tarefa</span></div>`:""}
+    ${par?`<div class="parado">Parado há ${par} dias</div>`:""}
+    <div class="c-f">${resp?`<span class="who" title="Quem cuida: ${esc(l.resp)}"><span class="av c${Math.max(0,(window.crm?.equipe||[]).findIndex(e=>e.nome===l.resp))%5}">${esc(resp[0].toUpperCase())}</span>${esc(resp)}</span>`:"<span></span>"}<span class="qa">${wa?`<a href="${esc(window.crm.waLink(wa))}" target="_blank" rel="noopener" class="ic wa" title="WhatsApp ${esc(l.whatsapp)}" aria-label="WhatsApp de ${esc(l.name)}">${ICO.wa}</a>`:""}${tel?`<a href="tel:${esc(tel)}" class="ic" title="Ligar ${esc(l.phone)}" aria-label="Ligar para ${esc(l.name)}">${ICO.tel}</a>`:""}</span></div>
+  </div>`;
 }
 function render(){
   kpis();
+  const nf0=$("#fPri").value;focoBar(leads.filter(l=>nf0==="*"||(nf0===""?l.priority!=="Descartar":l.priority===nf0)));
   const list=filtered();
   $("#status").textContent=leads.length?`${list.length} de ${leads.length} leads`+(leads.some(lateL)?` · ${leads.filter(lateL).length} com tarefa vencida`:""):"";
   const nf=["#fNiche","#fCity","#fResp"].filter(id=>$(id).value).length+($("#fPri").value?1:0);$("#fBtn").textContent=nf?`Filtros (${nf})`:"Filtros";
   if(!leads.length){
     $("#leadsView").innerHTML=`<div class="empty"><h2 style="font-size:20px">Nenhum lead ainda</h2><p>Peça para o Claude: <code>prospectar leads de energia solar em Campinas</code>. O agente pesquisa no Google Maps, qualifica e cria cada oportunidade aqui com o brief do site. Você também pode cadastrar um lead à mão em <b>Novo lead</b>.</p></div>`;
   } else if(view==="board"){
-    $("#leadsView").innerHTML=`<div class="board">${STAGES.map(s=>{const its=list.filter(l=>(l.stage||"Coletado")===s).sort((a,b)=>(lateL(b)-lateL(a))||(a.priority||"Z").localeCompare(b.priority||"Z")||(b.reviewsCount||0)-(a.reviewsCount||0));const shown=open[s]?its:its.slice(0,LIMIT);return `<div class="col ${CLOSED.includes(s)?"closed":""}" data-stage="${esc(s)}"><h3>${esc(s)} <span>${its.length}</span></h3>${shown.map(card).join("")}${its.length>shown.length?`<button class="more" data-more="${esc(s)}">Mostrar mais ${its.length-shown.length}</button>`:""}</div>`}).join("")}</div>`;
+    const filtrando=!!(foco||$("#q").value.trim());
+    $("#leadsView").innerHTML=`<div class="board">${STAGES.filter(s=>!filtrando||list.some(l=>(l.stage||"Coletado")===s)).map(s=>{const its=list.filter(l=>(l.stage||"Coletado")===s).sort((a,b)=>(lateL(b)-lateL(a))||(a.priority||"Z").localeCompare(b.priority||"Z")||String(passo(a)?.d||"9").localeCompare(String(passo(b)?.d||"9"))||(b.reviewsCount||0)-(a.reviewsCount||0));const shown=open[s]?its:its.slice(0,LIMIT);if(CLOSED.includes(s)&&!abertas[s]&&!filtrando)return `<div class="col mini" data-stage="${esc(s)}"><button class="mini-h" data-abrecol="${esc(s)}" title="Mostrar ${esc(s)}"><span>${esc(s)}</span><b>${its.length}</b></button></div>`;return `<div class="col ${CLOSED.includes(s)?"closed":""}" data-stage="${esc(s)}"><h3>${esc(s)} <span>${its.length}${CLOSED.includes(s)?` <button class="ghost sm" data-fechacol="${esc(s)}" aria-label="Recolher ${esc(s)}">Recolher</button>`:""}</span></h3>${shown.map(card).join("")}${its.length>shown.length?`<button class="more" data-more="${esc(s)}">Mostrar mais ${its.length-shown.length}</button>`:""}</div>`}).join("")}</div>`;
   } else {
     const cols=[["name","Negócio"],["niche","Nicho"],["city","Cidade"],["rating","Nota"],["reviewsCount","Aval."],["siteStatus","Site"],["priority","Prior."],["stage","Etapa"],["resp","Resp."],["nextStepDate","Próxima tarefa"]];
     const s=[...list].sort((a,b)=>{const x=a[sort.k]??"",y=b[sort.k]??"";return (x>y?1:x<y?-1:0)*sort.d});
@@ -235,7 +260,9 @@ for(const id of ["#q","#fNiche","#fCity","#fPri","#fResp"])$(id).addEventListene
 $("#vBoard").onclick=()=>{view="board";$("#vBoard").setAttribute("aria-pressed","true");$("#vTable").setAttribute("aria-pressed","false");render()};
 $("#vTable").onclick=()=>{view="table";$("#vTable").setAttribute("aria-pressed","true");$("#vBoard").setAttribute("aria-pressed","false");render()};
 $("#add").onclick=()=>openLead(null);
-$("#leadsView").addEventListener("click",e=>{const mo=e.target.closest("[data-more]");if(mo){open[mo.dataset.more]=true;render();return}const th=e.target.closest("th[data-k]");if(th){const k=th.dataset.k;sort={k,d:sort.k===k?-sort.d:1};render();return}const t=e.target.closest("[data-id]");if(t)openLead(t.dataset.id)});
+$("#leadsView").addEventListener("click",e=>{if(e.target.closest(".qa a"))return;const ac=e.target.closest("[data-abrecol]");if(ac){abertas[ac.dataset.abrecol]=true;render();return}const fc=e.target.closest("[data-fechacol]");if(fc){abertas[fc.dataset.fechacol]=false;render();return}const mo=e.target.closest("[data-more]");if(mo){open[mo.dataset.more]=true;render();return}const th=e.target.closest("th[data-k]");if(th){const k=th.dataset.k;sort={k,d:sort.k===k?-sort.d:1};render();return}const t=e.target.closest("[data-id]");if(t)openLead(t.dataset.id)});
+$("#leadsView").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches(".card")){e.preventDefault();openLead(e.target.dataset.id)}});
+$("#foco").addEventListener("click",e=>{const b=e.target.closest("[data-foco]");if(!b)return;foco=b.dataset.foco;render()});
 $("#leadsView").addEventListener("dragstart",e=>{const c=e.target.closest(".card");if(c)e.dataTransfer.setData("text/plain",c.dataset.id)});
 $("#leadsView").addEventListener("dragover",e=>{const c=e.target.closest(".col");if(c){e.preventDefault();c.classList.add("drop")}});
 $("#leadsView").addEventListener("dragleave",e=>{const c=e.target.closest(".col");if(c&&!c.contains(e.relatedTarget))c.classList.remove("drop")});
