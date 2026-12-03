@@ -30,7 +30,9 @@ module.exports = async (req, res) => {
       headers: { "Content-Type": "application/json", apikey: KEY_SB, Authorization: "Bearer " + KEY_SB },
       body: JSON.stringify({ p_token: String(token), p_evento_id: String(evento.id || "") })
     });
-    const lib = rl.ok ? await rl.json().catch(() => null) : null;
+    // Erro do banco na consulta de liberação não pode virar "não elegível": responde 502 e o Asaas reenvia.
+    if (!rl.ok) { res.status(502).json({ ok: false, erro: "consulta de liberação falhou (" + rl.status + ")" }); return; }
+    const lib = await rl.json().catch(() => null);
     if (lib && lib.slug) {
       if (!PREVIA_ADMIN_TOKEN) { res.status(500).json({ ok: false, erro: "PREVIA_ADMIN_TOKEN ausente no CRM" }); return; }
       const rs = await fetch(SITES_ADMIN + "/api/acesso-admin", {
