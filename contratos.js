@@ -277,7 +277,7 @@ ${c.status === "suspenso" ? `<button class="pri" data-a="reativar">Liberar acess
 ${c.status !== "encerrado" ? `<button data-a="encerrar">Encerrar contrato</button>` : `<button data-a="reativar">Reabrir contrato</button>`}
 ${c.cliente_slug ? `<button data-a="sync">Reenviar ao painel</button><a href="${esc(PAINEL)}" target="_blank" rel="noopener">Abrir painel</a>` : ""}
 </div><p class="note">${c.cliente_slug ? `Painel <b>/${esc(c.cliente_slug)}</b>: ${s?.ok ? "sincronizado em " + new Date(s.em).toLocaleString("pt-BR") : s?.ok === false ? "erro na última sincronização" : "aguardando sincronização"}.` : "Sem painel vinculado: preencha o slug abaixo para o cliente ver o contrato."} Suspenso ou encerrado bloqueia o painel do cliente; o site continua no ar.</p></div>
-${c.cliente_slug ? `<div class="ct-sec"><h3>Site e acesso</h3><div class="ct-act"><button data-site="status">Ver situação</button><button data-site="copiar_link">Copiar link</button><button data-site="revelar">Mostrar senha</button><button class="pri" data-site="definir">Gerar senha nova</button></div><div id="ctSite" class="note" aria-live="polite"></div><p class="note">O site fica privado até o pagamento da implantação ser confirmado pelo Asaas. A senha aparece só aqui, para a equipe, e não é guardada. Gerar senha nova derruba o acesso de quem já entrou.</p></div>` : ""}
+${c.cliente_slug ? `<div class="ct-sec"><h3>Site e acesso</h3><div class="ct-act"><button data-site="status">Ver situação</button><button data-site="copiar_link">Copiar link</button><button data-site="revelar">Mostrar senha</button></div><div class="ct-act"><input id="ctSenhaNova" type="text" autocomplete="off" spellcheck="false" maxlength="64" placeholder="Nova senha (8 a 64 caracteres)" aria-label="Nova senha do site"><button class="pri" data-site="definir">Definir senha</button></div><div id="ctSite" class="note" aria-live="polite"></div><p class="note">O site fica privado até o pagamento da implantação ser confirmado pelo Asaas. A senha aparece só aqui, para a equipe, e não é guardada. Definir uma senha nova derruba o acesso de quem já entrou: a senha anterior deixa de funcionar.</p></div>` : ""}
 <div class="ct-sec"><h3>Pagamentos</h3><table class="ct-pays"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th></th></tr></thead><tbody>${ps.map(p => {
     const late = !p.pago_em && p.vencimento < today();
     return `<tr class="${p.pago_em ? "paid" : late ? "late" : ""}"><td>${p.tipo === "setup" ? "Setup" : p.tipo === "mensalidade" ? "Mensalidade " + (p.parcela ?? "") : "Avulso"}</td><td>${fmt(p.vencimento)}</td><td>${brl(p.valor)}</td><td>${p.pago_em ? "Pago em " + fmt(p.pago_em) + (p.forma ? " · " + esc(p.forma) : "") : late ? "Atrasado" : "Em aberto"}${p.asaas_status ? `<br><span class="note">${esc(ASST[p.asaas_status] || p.asaas_status)}</span>` : ""}${!p.pago_em && p.asaas_link ? `<br><a href="${esc(p.asaas_link)}" target="_blank" rel="noopener">Link de pagamento</a> · <a href="${esc(waLink(c.whatsapp, `Oi, ${first}! Aqui é da WebCode 😊 Segue o link para pagar ${p.tipo === "setup" ? "a implantação" : "a mensalidade"} de ${brl(p.valor)} (vencimento ${fmt(p.vencimento)}) por Pix, boleto ou cartão: ${p.asaas_link}`))}" target="_blank" rel="noopener">enviar no WhatsApp</a>` : ""}</td><td style="white-space:nowrap">${p.pago_em ? `<button data-undo="${esc(p.id)}">Desfazer</button>` : `<input type="date" data-dt="${esc(p.id)}" value="${today()}" aria-label="Data do pagamento"> <button class="pri" data-pay="${esc(p.id)}">Confirmar</button>`}</td></tr>`;
@@ -320,23 +320,42 @@ async function save() {
 }
 
 // Acesso ao site do contrato (api/previa-acesso.js). A senha é texto (textContent): nunca vai a innerHTML.
+// Mesmas regras do servidor (api/previa-acesso.js e sites-webcode): 8 a 64 caracteres, sem espaço nas pontas.
+const SENHA_MIN_TELA = 8, SENHA_MAX_TELA = 64;
+function erroSenhaTela(s) {
+  if (s !== s.trim()) return "A senha não pode começar nem terminar com espaço.";
+  const n = [...s].length;
+  if (n < SENHA_MIN_TELA) return `A senha precisa ter pelo menos ${SENHA_MIN_TELA} caracteres.`;
+  if (n > SENHA_MAX_TELA) return `A senha pode ter no máximo ${SENHA_MAX_TELA} caracteres.`;
+  return null;
+}
+
 async function siteAcao(acao) {
   if (!cur?.cliente_slug || busy) return;
-  if (acao === "definir" && !confirm(`Gerar uma senha nova para /${cur.cliente_slug}? Quem já entrou precisa usar a nova.`)) return;
   const box = pane.querySelector("#ctSite");
+  let senha = null;
+  if (acao === "definir") {
+    senha = pane.querySelector("#ctSenhaNova")?.value ?? "";
+    const erro = erroSenhaTela(senha);
+    if (erro) { if (box) box.textContent = erro; return; }
+    if (!confirm(`Definir a nova senha de /${cur.cliente_slug}? A senha anterior deixa de funcionar e quem já entrou precisa usar a nova.`)) return;
+  }
   if (box) box.textContent = "Consultando…";
   busy = true;
   try {
     const { data } = await sb.auth.getSession();
     const jwt = data?.session?.access_token;
     if (!jwt) throw new Error("sessão expirou; entre de novo");
+    const corpo = { acao, contrato_id: cur.id };
+    if (senha !== null) corpo.senha = senha;
     const r = await fetch("/api/previa-acesso", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + jwt },
-      body: JSON.stringify({ acao, contrato_id: cur.id }),
+      body: JSON.stringify(corpo),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.erro || "não deu");
+    if (acao === "definir") { const campo = pane.querySelector("#ctSenhaNova"); if (campo) campo.value = ""; }
     if (acao === "copiar_link") {
       await navigator.clipboard?.writeText(j.link);
       if (box) box.textContent = "Link copiado: " + j.link;

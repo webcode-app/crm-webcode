@@ -162,24 +162,41 @@ async function moveStage(id,stage){
   try{await db.doc("leads/"+id).update(ch);if(cur&&cur.id===id){Object.assign(cur,ch);Object.assign(draft,ch);paneRender()}window.crm?.toast(`${l.name}: ${stage}`)}catch(e){$("#status").textContent="Não foi possível mover ("+(e?.code||"erro")+")."}
 }
 // ---- site e acesso na ficha do lead (api/previa-acesso.js com lead_id; o servidor confere o slug no lead) ----
-// Senha só como texto (textContent): nunca vai a innerHTML nem a log. Gerar senha nova pede confirmação.
+// Senha só como texto (textContent): nunca vai a innerHTML nem a log. Definir senha valida as regras e pede confirmação.
 let siteBusy=false;
 function siteBloco(l){
   if(!cur)return "";
-  return `<div class="ct-sec"><h3>Site e acesso</h3><div class="ct-act"><button data-lsite="status">Ver situação</button><button data-lsite="copiar_link">Copiar link</button><button data-lsite="revelar">Mostrar senha</button><button class="pri" data-lsite="definir">Gerar senha nova</button></div><div id="lsiteBox" class="note" aria-live="polite"></div><p class="note">O site fica privado até o pagamento da implantação ser confirmado pelo Asaas. A senha aparece só aqui, para a equipe, e não é guardada. Gerar senha nova derruba o acesso de quem já entrou.</p></div>`;
+  return `<div class="ct-sec"><h3>Site e acesso</h3><div class="ct-act"><button data-lsite="status">Ver situação</button><button data-lsite="copiar_link">Copiar link</button><button data-lsite="revelar">Mostrar senha</button></div><div class="ct-act"><input id="lsiteNova" type="text" autocomplete="off" spellcheck="false" maxlength="${SENHA_MAX}" placeholder="Nova senha (${SENHA_MIN} a ${SENHA_MAX} caracteres)" aria-label="Nova senha do site"><button class="pri" data-lsite="definir">Definir senha</button></div><div id="lsiteBox" class="note" aria-live="polite"></div><p class="note">O site fica privado até o pagamento da implantação ser confirmado pelo Asaas. A senha aparece só aqui, para a equipe, e não é guardada. Definir uma senha nova derruba o acesso de quem já entrou: a senha anterior deixa de funcionar.</p></div>`;
+}
+// Mesmas regras do servidor (api/previa-acesso.js e sites-webcode): 8 a 64 caracteres, sem espaço nas pontas.
+const SENHA_MIN=8,SENHA_MAX=64;
+function erroSenhaTela(s){
+  if(s!==s.trim())return "A senha não pode começar nem terminar com espaço.";
+  const n=[...s].length;
+  if(n<SENHA_MIN)return `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.`;
+  if(n>SENHA_MAX)return `A senha pode ter no máximo ${SENHA_MAX} caracteres.`;
+  return null;
 }
 async function siteLead(acao){
   if(!cur||siteBusy)return;
   const box=$("#lsiteBox"),out=t=>{if(box)box.textContent=t};
-  if(acao==="definir"&&!window.confirm(`Gerar uma senha nova para o site de ${cur.name}? Quem já entrou precisa usar a nova.`))return;
+  let senha=null;
+  if(acao==="definir"){
+    senha=($("#lsiteNova")?.value)??"";
+    const erro=erroSenhaTela(senha);
+    if(erro)return out(erro);
+    if(!window.confirm(`Definir a nova senha do site de ${cur.name}? A senha anterior deixa de funcionar e quem já entrou precisa usar a nova.`))return;
+  }
   siteBusy=true;out("Consultando…");
   try{
     const {data}=await window.crm.sb.auth.getSession();
     const jwt=data?.session?.access_token;
     if(!jwt)throw new Error("sessão expirou; entre de novo");
-    const r=await fetch("/api/previa-acesso",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+jwt},body:JSON.stringify({acao,lead_id:cur.id})});
+    const corpo={acao,lead_id:cur.id};if(senha!==null)corpo.senha=senha;
+    const r=await fetch("/api/previa-acesso",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+jwt},body:JSON.stringify(corpo)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok||!j.ok)throw new Error(j.erro||"não deu");
+    if(acao==="definir"){const campo=$("#lsiteNova");if(campo)campo.value=""}
     if(acao==="copiar_link"){await navigator.clipboard?.writeText(j.link);out("Link copiado: "+j.link)}
     else if(acao==="status")out(`/${j.slug}: ${j.modo==="publico"?"público":"privado"}${j.versao?" · senha versão "+j.versao:""}`);
     else out(j.senha?`Senha de /${j.slug}: ${j.senha}${j.versao?" (versão "+j.versao+")":""}`:"Sem senha definida para este site.");

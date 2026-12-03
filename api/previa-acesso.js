@@ -17,6 +17,19 @@ const SITES_SB_KEY = process.env.SITES_SUPABASE_ANON_KEY ||
 const ACOES = new Set(["status", "definir", "revelar", "copiar_link"]);
 const SLUG = /^[a-z0-9-]+$/;
 const LEAD_ID = /^[A-Za-z0-9_-]{1,80}$/;
+// Senha escolhida pela equipe: as mesmas regras do site (sites-webcode, src/lib/previa-acesso.ts).
+const SENHA_MIN = 8;
+const SENHA_MAX = 64;
+
+// Motivo da recusa, ou null. Não inclui a senha na mensagem.
+function erroSenha(senha) {
+  if (typeof senha !== "string") return "a senha precisa ser texto";
+  if (senha !== senha.trim()) return "a senha não pode começar nem terminar com espaço";
+  const tamanho = [...senha].length;
+  if (tamanho < SENHA_MIN) return "a senha precisa ter pelo menos " + SENHA_MIN + " caracteres";
+  if (tamanho > SENHA_MAX) return "a senha pode ter no máximo " + SENHA_MAX + " caracteres";
+  return null;
+}
 
 function responder(res, status, corpo) {
   res.setHeader("Cache-Control", "no-store");
@@ -40,6 +53,13 @@ module.exports = async (req, res) => {
   const porContrato = contratoId !== undefined && contratoId !== null;
   if (porContrato ? !/^[0-9a-f-]{36}$/.test(String(contratoId)) : !LEAD_ID.test(String(leadId || "")))
     return responder(res, 400, { ok: false, erro: porContrato ? "contrato inválido" : "lead inválido" });
+  // Senha informada para definir: valida antes de qualquer consulta ou chamada ao site. Vazia = o site gera (fallback).
+  const senhaInformada = corpo && corpo.senha;
+  const temSenha = acao === "definir" && senhaInformada !== undefined && senhaInformada !== null && senhaInformada !== "";
+  if (temSenha) {
+    const erro = erroSenha(senhaInformada);
+    if (erro) return responder(res, 400, { ok: false, erro: erro });
+  }
 
   try {
     // 1. Quem chama é da equipe (função is_equipe, com a sessão de quem chamou).
@@ -78,12 +98,13 @@ module.exports = async (req, res) => {
       return responder(res, 200, { ok: true, slug, modo: j.modo, versao: j.versao });
     }
 
-    // definir (gera senha nova) e revelar (mostra a atual): só pelo admin do site.
+    // definir (com a senha escolhida pela equipe) e revelar (mostra a atual): só pelo admin do site.
     if (!PREVIA_ADMIN_TOKEN) return responder(res, 500, { ok: false, erro: "PREVIA_ADMIN_TOKEN ausente no CRM" });
+    const corpoAdmin = temSenha ? { acao, slug, senha: senhaInformada } : { acao, slug };
     const r = await fetch(SITES_ADMIN + "/api/acesso-admin", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + PREVIA_ADMIN_TOKEN },
-      body: JSON.stringify({ acao, slug })
+      body: JSON.stringify(corpoAdmin)
     });
     if (!r.ok) return responder(res, 502, { ok: false, erro: "o site não respondeu (" + r.status + ")" });
     const j = await r.json().catch(() => ({}));
