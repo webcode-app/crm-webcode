@@ -1,7 +1,9 @@
-// Acesso ao site do cliente, usado pela tela do contrato no CRM. Só a equipe logada chega aqui.
-// Quem chama manda o token de sessão do Supabase do CRM. A API confere se é da equipe (is_equipe) e se
-// o site pedido é o do contrato (RLS do contrato). A senha volta só na resposta para a tela da equipe:
+// Acesso ao site do cliente, usado pela tela do contrato e pela ficha do lead no CRM. Só a equipe logada chega aqui.
+// Quem chama manda o token de sessão do Supabase do CRM. A API confere se é da equipe (is_equipe) e pega o slug
+// do registro pedido, lido com a sessão de quem chamou (RLS): contrato_id (contrato com site) ou lead_id (lead, antes
+// da venda). O slug nunca vem do corpo da requisição. A senha volta só na resposta para a tela da equipe:
 // não é gravada, não entra em log e não vai para mensagens.
+// Erro de banco na leitura do contrato/lead vira 502 (não "sem site"), como no webhook.
 // Segredo do admin do site: PREVIA_ADMIN_TOKEN, só no Vercel deste projeto.
 const URL_SB = process.env.SUPABASE_URL || "https://chhbavxlemczpaqmlzin.supabase.co";
 const KEY_SB = process.env.SUPABASE_ANON_KEY || "sb_publishable_JFiqgj9yKbUtoIbOL2_RoQ_y2PFuhrR";
@@ -14,6 +16,7 @@ const SITES_SB_KEY = process.env.SITES_SUPABASE_ANON_KEY ||
 
 const ACOES = new Set(["status", "definir", "revelar", "copiar_link"]);
 const SLUG = /^[a-z0-9-]+$/;
+const LEAD_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
 function responder(res, status, corpo) {
   res.setHeader("Cache-Control", "no-store");
@@ -32,8 +35,11 @@ module.exports = async (req, res) => {
   if (typeof corpo === "string") { try { corpo = JSON.parse(corpo); } catch { corpo = null; } }
   const acao = corpo && corpo.acao;
   const contratoId = corpo && corpo.contrato_id;
+  const leadId = corpo && corpo.lead_id;
   if (!ACOES.has(acao)) return responder(res, 400, { ok: false, erro: "ação inválida" });
-  if (!/^[0-9a-f-]{36}$/.test(String(contratoId || ""))) return responder(res, 400, { ok: false, erro: "contrato inválido" });
+  const porContrato = contratoId !== undefined && contratoId !== null;
+  if (porContrato ? !/^[0-9a-f-]{36}$/.test(String(contratoId)) : !LEAD_ID.test(String(leadId || "")))
+    return responder(res, 400, { ok: false, erro: porContrato ? "contrato inválido" : "lead inválido" });
 
   try {
     // 1. Quem chama é da equipe (função is_equipe, com a sessão de quem chamou).
@@ -44,13 +50,19 @@ module.exports = async (req, res) => {
     });
     if (!eq.ok || (await eq.json().catch(() => null)) !== true) return responder(res, 403, { ok: false, erro: "sem permissão" });
 
-    // 2. O site é o do contrato pedido (RLS do contrato: quem não enxerga o contrato não recebe o slug).
-    const ct = await fetch(URL_SB + "/rest/v1/contratos?id=eq." + contratoId + "&select=cliente_slug", {
-      headers: { apikey: KEY_SB, Authorization: "Bearer " + jwt }
-    });
-    const linhas = ct.ok ? await ct.json().catch(() => []) : [];
-    const slug = linhas[0] && linhas[0].cliente_slug;
-    if (!slug || !SLUG.test(slug)) return responder(res, 404, { ok: false, erro: "este contrato não tem site vinculado" });
+    // 2. O slug vem do registro pedido (lido com a sessão de quem chamou: RLS). Erro de banco = 502.
+    const url = porContrato
+      ? URL_SB + "/rest/v1/contratos?id=eq." + contratoId + "&select=cliente_slug"
+      : URL_SB + "/rest/v1/acesso_lead_slug?lead_id=eq." + encodeURIComponent(String(leadId)) + "&select=slug";
+    const reg = await fetch(url, { headers: { apikey: KEY_SB, Authorization: "Bearer " + jwt } });
+    if (!reg.ok) return responder(res, 502, { ok: false, erro: "não consegui ler o " + (porContrato ? "contrato" : "lead") + " (" + reg.status + ")" });
+    const linhas = await reg.json().catch(() => null);
+    if (!Array.isArray(linhas)) return responder(res, 502, { ok: false, erro: "resposta inválida do banco" });
+    if (!linhas[0]) return responder(res, 404, { ok: false, erro: porContrato ? "contrato não encontrado" : "este lead não tem site vinculado" });
+    // Lead: o vínculo vem só da tabela acesso_lead_slug (curada, RLS da equipe). Nunca de nome, config ou previewUrl.
+    const dado = porContrato ? linhas[0].cliente_slug : linhas[0].slug;
+    const slug = String(dado || "").trim().toLowerCase();
+    if (!slug || !SLUG.test(slug)) return responder(res, 404, { ok: false, erro: porContrato ? "este contrato não tem site vinculado" : "este lead não tem site vinculado" });
 
     // 3. Ações.
     if (acao === "copiar_link") return responder(res, 200, { ok: true, link: SITES_ADMIN + "/" + slug });

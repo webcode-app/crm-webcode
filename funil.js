@@ -123,7 +123,7 @@ function paneRender(){
   const wa=String(l.whatsapp||"").replace(/\D/g,""),maps=safeUrl(l.mapsUrl),prev=safeUrl(l.previewUrl),ig=window.crm.ig(l.instagram);
   const links=`<div class="links">${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener">Ficha no Maps</a>`:""}${wa?`<a href="${esc(window.crm.waLink(wa))}" target="_blank" rel="noopener">WhatsApp ${esc(l.whatsapp)}</a>`:""}${ig?`<a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>`:""}${prev?`<a href="${esc(prev)}" target="_blank" rel="noopener">Site pronto</a>`:""}${l.phone?`<span class="tag" style="padding:7px 12px">${esc(l.phone)}</span>`:""}</div>`;
   const lig=curTab===tabs.length-2;
-  $("#pBody").innerHTML=links+(curTab===0?briefHtml(l):curTab===tabs.length-1?atividadeHtml(l):lig?(cur?`<div id="ligBox"></div>`:`<p class="note">Salve o lead primeiro para anotar e gravar ligações.</p>`):formHtml(FIELDS[curTab-1]));
+  $("#pBody").innerHTML=links+siteBloco(l)+(curTab===0?briefHtml(l):curTab===tabs.length-1?atividadeHtml(l):lig?(cur?`<div id="ligBox"></div>`:`<p class="note">Salve o lead primeiro para anotar e gravar ligações.</p>`):formHtml(FIELDS[curTab-1]));
   if(lig&&cur)window.crm?.ligacoes?.mount($("#ligBox"),cur);else window.crm?.ligacoes?.sair();
   $("#pDel").style.display=cur?"":"none";
   $("#pDeal").style.display=cur?"":"none";
@@ -161,6 +161,32 @@ async function moveStage(id,stage){
   const ch=stageChange(l,stage,{stage,updatedAt:new Date().toISOString()});
   try{await db.doc("leads/"+id).update(ch);if(cur&&cur.id===id){Object.assign(cur,ch);Object.assign(draft,ch);paneRender()}window.crm?.toast(`${l.name}: ${stage}`)}catch(e){$("#status").textContent="Não foi possível mover ("+(e?.code||"erro")+")."}
 }
+// ---- site e acesso na ficha do lead (api/previa-acesso.js com lead_id; o servidor confere o slug no lead) ----
+// Senha só como texto (textContent): nunca vai a innerHTML nem a log. Gerar senha nova pede confirmação.
+let siteBusy=false;
+function siteBloco(l){
+  if(!cur)return "";
+  return `<div class="ct-sec"><h3>Site e acesso</h3><div class="ct-act"><button data-lsite="status">Ver situação</button><button data-lsite="copiar_link">Copiar link</button><button data-lsite="revelar">Mostrar senha</button><button class="pri" data-lsite="definir">Gerar senha nova</button></div><div id="lsiteBox" class="note" aria-live="polite"></div><p class="note">O site fica privado até o pagamento da implantação ser confirmado pelo Asaas. A senha aparece só aqui, para a equipe, e não é guardada. Gerar senha nova derruba o acesso de quem já entrou.</p></div>`;
+}
+async function siteLead(acao){
+  if(!cur||siteBusy)return;
+  const box=$("#lsiteBox"),out=t=>{if(box)box.textContent=t};
+  if(acao==="definir"&&!window.confirm(`Gerar uma senha nova para o site de ${cur.name}? Quem já entrou precisa usar a nova.`))return;
+  siteBusy=true;out("Consultando…");
+  try{
+    const {data}=await window.crm.sb.auth.getSession();
+    const jwt=data?.session?.access_token;
+    if(!jwt)throw new Error("sessão expirou; entre de novo");
+    const r=await fetch("/api/previa-acesso",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+jwt},body:JSON.stringify({acao,lead_id:cur.id})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.ok)throw new Error(j.erro||"não deu");
+    if(acao==="copiar_link"){await navigator.clipboard?.writeText(j.link);out("Link copiado: "+j.link)}
+    else if(acao==="status")out(`/${j.slug}: ${j.modo==="publico"?"público":"privado"}${j.versao?" · senha versão "+j.versao:""}`);
+    else out(j.senha?`Senha de /${j.slug}: ${j.senha}${j.versao?" (versão "+j.versao+")":""}`:"Sem senha definida para este site.");
+  }catch(e){out("Não deu: "+(e.message||"erro"))}
+  finally{siteBusy=false}
+}
+$("#pBody").addEventListener("click",e=>{const s=e.target.closest("[data-lsite]");if(s)siteLead(s.dataset.lsite)});
 // ---- eventos ----
 for(const id of ["#q","#fNiche","#fCity","#fPri","#fResp"])$(id).addEventListener("input",render);
 $("#vBoard").onclick=()=>{view="board";$("#vBoard").setAttribute("aria-pressed","true");$("#vTable").setAttribute("aria-pressed","false");render()};
