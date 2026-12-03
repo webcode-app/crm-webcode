@@ -48,8 +48,6 @@ css.textContent = `
 .chip.proj:hover{border-color:var(--mute)}
 .chip.proj small{color:var(--mute);font-size:12px}
 .chip.none{color:var(--mute);border-style:dashed;padding-left:9px}
-.av{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;color:#fff;background:#56627f}
-.av.c0{background:#0b1f4b}.av.c1{background:#d40f58}.av.c2{background:#0a7a4b}.av.c3{background:#8a5800}.av.c4{background:#1d5fd6}
 .tk.done .t{text-decoration:line-through;color:var(--mute)}
 .tk .when{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--mute);text-align:right}
 .tk .when.late{color:var(--acc-ink);font-weight:700}
