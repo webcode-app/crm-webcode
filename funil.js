@@ -144,9 +144,10 @@ function paneRender(){
   if(curTab===T_RES)body=links+resumoHtml(l);
   else if(curTab===T_LIG)body=cur?`<div id="ligBox"></div>`:`<p class="note">Salve o lead primeiro para anotar e gravar ligações.</p>`;
   else if(curTab===T_BRIEF)body=briefHtml(l);
-  else if(curTab===T_SITE)body=siteBloco(l)+(lostSlug?`<div class="ct-sec"><h3>Lead perdido</h3><p class="note">Bloqueia o site e o painel deste lead. Não apaga nada e pode ser desfeito em Clientes > Páginas.</p><button id="pRemoveLost" data-slug="${esc(lostSlug)}">Remover página e painel</button></div>`:"");
+  else if(curTab===T_SITE)body=siteBloco(l)+(cur?`<div class="ct-sec" id="pacBox"></div>`:"")+(lostSlug?`<div class="ct-sec"><h3>Lead perdido</h3><p class="note">Bloqueia o site e o painel deste lead. Não apaga nada e pode ser desfeito em Clientes > Páginas.</p><button id="pRemoveLost" data-slug="${esc(lostSlug)}">Remover página e painel</button></div>`:"");
   else body=FIELDS.map(f=>`<h3 class="ld-h">${esc(f[0])}</h3>${formHtml(f)}`).join("");
   $("#pBody").innerHTML=body;
+  if(curTab===T_SITE&&cur&&window.painelAcessoUI)window.painelAcessoUI.montar($("#pacBox"),{tipo:"lead",id:cur.id,nome:cur.name||"",email:cur.email||"",sb:window.crm.sb,aoCriar:j=>{if(j.contrato_id&&cur)cur.contratoId=cur.contratoId||j.contrato_id}});
   if(curTab===T_LIG&&cur)window.crm?.ligacoes?.mount($("#ligBox"),cur);else window.crm?.ligacoes?.sair();
   $("#pDel").style.display=cur?"":"none";
   $("#pDeal").style.display=cur?"":"none";

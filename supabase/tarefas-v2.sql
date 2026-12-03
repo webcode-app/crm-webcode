@@ -30,11 +30,15 @@ create or replace function public._passo_para_tarefa(p_id text, p_data jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   v_titulo text := nullif(trim(coalesce(p_data->>'nextStep', '')), '');
-  v_data date := case when coalesce(p_data->>'nextStepDate', '') ~ '^\d{4}-\d{2}-\d{2}$' then (p_data->>'nextStepDate')::date end;
+  v_data date;
   v_resp uuid := public._equipe_por_nome(coalesce(nullif(p_data->>'nextStepResp', ''), nullif(p_data->>'resp', '')));
   v_fechado boolean := coalesce(p_data->>'stage', '') in ('Fechado', 'Perdido', 'Sem resposta') or coalesce(p_data->>'priority', '') = 'Descartar';
 begin
   if v_titulo is null then return; end if;
+  begin
+    if coalesce(p_data->>'nextStepDate', '') ~ '^\d{4}-\d{2}-\d{2}$' then v_data := (p_data->>'nextStepDate')::date; end if;
+  exception when others then v_data := null;
+  end;
   insert into public.tarefas (titulo, responsavel, vence_em, lead_id, origem, status, feito_em, criado_por)
   values (v_titulo, v_resp, v_data, p_id, 'passo:' || p_id,
           case when v_fechado then 'feito' else 'a_fazer' end,
@@ -57,10 +61,16 @@ begin
      or (new.data->>'nextStep') is distinct from (old.data->>'nextStep')
      or (new.data->>'nextStepDate') is distinct from (old.data->>'nextStepDate')
      or (new.data->>'nextStepResp') is distinct from (old.data->>'nextStepResp') then
-    perform public._passo_para_tarefa(new.id, new.data);
+    -- Um dado ruim no próximo passo (ex.: data 2026-02-31) nunca pode impedir o agente ou a equipe de salvar o lead.
+    begin
+      perform public._passo_para_tarefa(new.id, new.data);
+    exception when others then
+      null;
+    end;
   end if;
   return new;
 end $$;
+revoke all on function public._lead_passo_trg() from public, anon, authenticated;
 drop trigger if exists lead_passo_para_tarefa on public.leads;
 create trigger lead_passo_para_tarefa after insert or update of data on public.leads
   for each row execute function public._lead_passo_trg();
